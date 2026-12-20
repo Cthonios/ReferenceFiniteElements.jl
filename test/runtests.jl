@@ -696,6 +696,7 @@ end
 
 include("TestEnriched.jl")
 include("TestSurfaceJacobian.jl")
+include("TestHdiv.jl")
 
 @testset "Face dofs follow face_vertices" begin
   for el in (Tet{Lagrange, 1}(), Tet{Lagrange, 2}(), Tet{EnrichedLagrange, 2}())

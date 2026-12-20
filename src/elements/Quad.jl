@@ -251,46 +251,30 @@ end
 ########################################################################
 # Raviart-Thomas implementation
 ########################################################################
-function boundary_dofs(::Quad{RaviartThomas, 0})
-    return reshape(collect(1:4), 1, 4)
+boundary_dofs(::Quad{RaviartThomas, 0}) = reshape(collect(1:4), 1, 4)
+function dof_coordinates(::Quad{RaviartThomas, 0})
+    # edge midpoints of reference square
+    return [
+         0.0  1.0  0.0  -1.0;
+        -1.0  0.0  1.0   0.0
+    ]
 end
+geometry_element(::Quad{RaviartThomas, 0}) = Quad{Lagrange, 1}()
 interior_dofs(::Quad{RaviartThomas, 0}) = Int[]
 num_cell_dofs(::Quad{RaviartThomas, 0}) = 4
 num_dofs_on_boundary(::Quad{RaviartThomas, 0}, ::Int) = 1
 num_interior_dofs(::Quad{RaviartThomas, 0}) = 0
 
-function geometry_shape_function_value(::Quad{RaviartThomas, 0}, ξ)
-    return shape_function_value(Quad{Lagrange, 1}(), X, ξ)
-end
-
-function geometry_shape_function_gradient(::Quad{RaviartThomas, 0}, ξ)
-    return shape_function_gradient(Quad{Lagrange, 1}(), ξ)
-end
-
 # https://defelement.org/elements/examples/quadrilateral-raviart-thomas-lagrange-0.html
-# but re-ordered for exodus
+# but re-ordered for exodus numbering and signed such that each function
+# has a unit flux out of its own edge
 function shape_function_value(::Quad{RaviartThomas, 0}, ξ)
-    N = Matrix{Float64}(undef, 4, 2)
-
-    # bottom
-    N[1, 1] = 0.0
-    N[1, 2] = (1.0 - ξ[2]) / 2.0
-
-    # right
-    N[2, 1] = -(ξ[1] + 1.0) / 2.0
-    N[2, 2] = 0.0
-
-    # top
-    N[3, 1] = 0.0
-    N[3, 2] = (ξ[2] + 1.0) / 2.0
-
-    # left
-    N[4, 1] = (ξ[1] - 1.0) / 2.0
-    N[4, 2] = 0.0
-
-    return N
+    return [
+        0.0                 (ξ[2] - 1.0) / 4.0;
+        (ξ[1] + 1.0) / 4.0  0.0;
+        0.0                 (ξ[2] + 1.0) / 4.0;
+        (ξ[1] - 1.0) / 4.0  0.0
+    ]
 end
 
-function shape_function_divergence(::Quad{RaviartThomas, 0}, ξ)
-    return [-0.5, -0.5, 0.5, 0.5]
-end
+shape_function_divergence(::Quad{RaviartThomas, 0}, ξ) = fill(0.25, 4)

@@ -19,6 +19,12 @@ dimension(::AbstractElementType{D, PT, PD}) where {D, PT, PD} = D
 
 """
 $(TYPEDSIGNATURES)
+Element whose shape functions map the geometry of an element.
+"""
+geometry_element(e::AbstractElementType) = e
+
+"""
+$(TYPEDSIGNATURES)
 Returns the polynomial type ``PT``.
 """
 polynomial_type(::AbstractElementType{D, PT, PD}) where {D, PT, PD} = PT

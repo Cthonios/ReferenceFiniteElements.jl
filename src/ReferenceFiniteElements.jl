@@ -7,6 +7,7 @@ export polynomial_type
 # dof interface
 export boundary_dofs
 export dof_coordinates
+export geometry_element
 export interior_dofs
 export num_cell_dofs
 export num_dofs_on_boundary
@@ -25,8 +26,11 @@ export Vertex
 # export H1OrL2Interpolants
 export MappedH1OrL2Interpolants
 export MappedH1OrL2SurfaceInterpolants
+export MappedHdivInterpolants
+export MappedHdivSurfaceInterpolants
 export StaticH1OrL2Interpolants
 export StaticH1OrL2InterpolantsWithHessians
+export StaticHdivInterpolants
 
 # polynomial types
 export EnrichedLagrange
@@ -44,6 +48,7 @@ export GaussLobattoLegendre
 export ReferenceFE
 export cell_quadrature_point
 export cell_quadrature_weight
+export cell_shape_function_divergence
 export cell_shape_function_gradient
 export cell_shape_function_hessian
 export cell_shape_function_value
@@ -51,6 +56,7 @@ export num_cell_quadrature_points
 export num_surface_quadrature_points
 export surface_quadrature_point
 export surface_quadrature_weight
+export surface_shape_function_divergence
 export surface_shape_function_gradient
 export surface_shape_function_hessian
 export surface_shape_function_value
