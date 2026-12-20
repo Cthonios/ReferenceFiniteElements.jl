@@ -65,32 +65,40 @@ shape_function_hessian(interps::AbstractMatrix{T}, q::Int, f::Int) where T <: St
 
 abstract type AbstractStaticHdivInterpolants <: AbstractStaticInterpolants end
 
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+Vector valued shape functions with one row per dof. `NG` is the number of nodes
+of the element that maps the geometry, see `geometry_element`.
+"""
 struct StaticHdivInterpolants{
     RT <: Number,
-    ND, NN, NDNN
+    ND, NN, NDNN, NG, NDNG
 } <: AbstractStaticHdivInterpolants
     w::RT
     ξ::SVector{ND, RT}
     N::SMatrix{NN, ND, RT, NDNN}
     divN_ξ::SVector{NN, RT}
-    geometry_N::SVector{NN, RT}
-    geometry_∇N_ξ::SMatrix{NN, ND, RT, NDNN}
+    geometry_N::SVector{NG, RT}
+    geometry_∇N_ξ::SMatrix{NG, ND, RT, NDNG}
 end
 
 function StaticHdivInterpolants(el_type::AbstractElementType, ξ, w)
     ND = dimension(el_type)
     NN = num_cell_dofs(el_type)
+    g_type = geometry_element(el_type)
+    NG = num_cell_dofs(g_type)
     return StaticHdivInterpolants(
-        w, SVector{ND, eltype(ξ)}(ξ),
-        SMatrix{NN, ND, eltype(ξ), ND * NN}(shape_function_value(el_type, ξ)),
-        SVector{NN, eltype(ξ)}(shape_function_divergence(el_type, ξ)),
-        SVector{NN, eltype(ξ)}(geometry_shape_function_value(el_type, ξ)),
-        SMatrix{NN, ND, eltype(ξ), ND * NN}(geometry_shape_function_gradient(el_type, ξ))
+        w, SVector{ND, Float64}(ξ),
+        SMatrix{NN, ND, Float64, ND * NN}(shape_function_value(el_type, ξ)),
+        SVector{NN, Float64}(shape_function_divergence(el_type, ξ)),
+        SVector{NG, Float64}(shape_function_value(g_type, ξ)),
+        SMatrix{NG, ND, Float64, ND * NG}(shape_function_gradient(g_type, ξ))
     )
 end
 
 shape_function_divergence(interps::AbstractVector{T}, q::Int) where T <: StaticHdivInterpolants = interps[q].divN_ξ
-shape_function_divergence(interps::AbstractVector{T}, q::Int, f::Int) where T <: StaticHdivInterpolants = interps[q, f].divN_ξ
+shape_function_divergence(interps::AbstractMatrix{T}, q::Int, f::Int) where T <: StaticHdivInterpolants = interps[q, f].divN_ξ
 
 function _setup_cell_interpolants(
     el_type::AbstractElementType,
@@ -135,19 +143,8 @@ function _setup_cell_interpolants(
     q_rule::AbstractQuadratureType,
     ::Type{<:StaticHdivInterpolants}
 )
-    # Xs = dof_coordinates(el_type)
     ξs, ws = cell_quadrature_points_and_weights(el_type, q_rule)
-    NN = num_cell_dofs(el_type)
-    ND = dimension(el_type)
-    interps = Vector{StaticHdivInterpolants{Float64, ND, NN, ND * NN}}(undef, length(ws))
-
-    for (q, (w, ξ)) in enumerate(zip(ws, eachcol(ξs)))
-        if typeof(el_type) <: Edge
-            ξ = ξ[1]
-        end
-        interps[q] = StaticHdivInterpolants(el_type, ξ, w)
-    end
-    return interps
+    return [StaticHdivInterpolants(el_type, ξ, w) for (w, ξ) in zip(ws, eachcol(ξs))]
 end
 
 function _setup_surface_interpolants(
@@ -235,25 +232,8 @@ function _setup_surface_interpolants(
     q_rule::AbstractQuadratureType,
     type::Type{<:StaticHdivInterpolants}
 )
-    Xs = dof_coordinates(el_type)[:, boundary_dofs(el_type)]
     ξs, ws = surface_quadrature_points_and_weights(el_type, q_rule)
-
-    NN = num_cell_dofs(el_type)
-    ND = dimension(el_type)
-    NB = num_boundaries(el_type)
-    interps = Matrix{StaticHdivInterpolants{Float64, ND, NN, ND * NN}}(undef, size(ws, 1), NB)
-
-    for f in axes(ξs, 3)
-        for q in axes(ξs, 2)
-            if typeof(el_type) <: Edge
-                ξ = ξs[1, q, f]
-            else
-                ξ = ξs[:, q, f]
-            end
-            interps[q, f] = type(el_type, Xs[:, :, f], ξ, ws[q, f])
-        end
-    end
-    return interps
+    return [type(el_type, ξs[:, q, f], ws[q, f]) for q in axes(ξs, 2), f in axes(ξs, 3)]
 end
 
 _default_interpolants_type(::AbstractElementType{D, Lagrange, PD}) where {D, PD} = StaticH1OrL2Interpolants
@@ -321,6 +301,7 @@ polynomial_degree(re::ReferenceFE) = polynomial_degree(element(re))
 vertex_coordinates(re::ReferenceFE) = vertex_coordinates(element(re))
 
 # dof interface
+geometry_element(re::ReferenceFE) = geometry_element(element(re))
 boundary_dofs(re::ReferenceFE) = re.boundary_dofs
 boundary_dofs(re::ReferenceFE, f::Int) = re.boundary_dofs[f]
 dof_coordinates(re::ReferenceFE) = dof_coordinates(element(re))
@@ -458,23 +439,10 @@ function MappedH1OrL2SurfaceInterpolants(e::ReferenceFE, X, q::Integer, f::Integ
     return MappedH1OrL2SurfaceInterpolants(X_q, N, N_reduced, JxW, n)
 end
 
-@inline function _piola_map(
-    J::SMatrix{2, 2, T, 4},
-    detJ::T,
-    N::SMatrix{ND, 2, T, ND2}
-) where {T, ND, ND2}
-
-    invdetJ = inv(detJ)
-
-    return SMatrix{ND, 2, T, ND2}(
-        ntuple(i -> begin
-            a = (i - 1) ÷ 2 + 1   # row
-            j = (i - 1) % 2 + 1   # component
-            (J * N[a, :])[j] * invdetJ
-        end, ND2)
-    )
-end
-
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+"""
 struct MappedHdivInterpolants{A, B, C, D}
     X_q::A
     N::B
@@ -482,28 +450,70 @@ struct MappedHdivInterpolants{A, B, C, D}
     JxW::D
 end
 
-function MappedHdivInterpolants(
-    interps::StaticHdivInterpolants, X, orientations
-)
-    w, N_ξ, divN_ξ = interps.w, interps.N, interps.divN_ξ
-    N = interps.geometry_N
-    ∇N_ξ = interps.geometry_∇N_ξ
+"""
+$(TYPEDSIGNATURES)
+Maps shape functions with the contravariant Piola transform, which preserves
+fluxes through the sides of the element. With `F = ∂X/∂ξ`
 
-    # interpolate coordinates
-    X_q = X * N
+``N_X = F N_ξ / det F`` and ``∇_X ⋅ N_X = ∇_ξ ⋅ N_ξ / det F``
 
-    # calculate J using geometry shape function grad (H1)
-    J = (X * ∇N_ξ)'
-    detJ = det(J)
+`X` has the coordinates of the vertices as columns. `orientations` is `1` for dofs
+with a positive direction out of the element and `-1` for the others.
+"""
+function MappedHdivInterpolants(interps::StaticHdivInterpolants, X)
+    F = X * interps.geometry_∇N_ξ
+    detF = det(F)
+    return MappedHdivInterpolants(
+        X * interps.geometry_N,
+        interps.N * F' / detF,
+        interps.divN_ξ / detF,
+        detF * interps.w
+    )
+end
 
-    # map shape function values using piola transform
-    N = _piola_map(J, detJ, N_ξ)
-    N = orientations .* N
+function MappedHdivInterpolants(interps::StaticHdivInterpolants, X, orientations)
+    mapped = MappedHdivInterpolants(interps, X)
+    return MappedHdivInterpolants(
+        mapped.X_q, orientations .* mapped.N, orientations .* mapped.divN_X, mapped.JxW
+    )
+end
 
-    # map divergence
-    divN_X = divN_ξ / detJ
+function MappedHdivInterpolants(e::ReferenceFE, X, q)
+    return MappedHdivInterpolants(e.cell_interps[q], X)
+end
 
-    # JxW
-    JxW = detJ * w
-    return MappedHdivInterpolants(X_q, N, divN_X, JxW)
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+`N_reduced` has the outward normal components of the shape functions of the side.
+"""
+struct MappedHdivSurfaceInterpolants{A, B, C, D, E}
+    X_q::A
+    N::B
+    N_reduced::C
+    JxW::D
+    n::E
+end
+
+"""
+$(TYPEDSIGNATURES)
+Only for 2D elements.
+"""
+function MappedHdivSurfaceInterpolants(
+    e::ReferenceFE, X::SMatrix{2, NG, T, NX}, q::Integer, f::Integer
+) where {NG, T <: Number, NX}
+    interps = e.surf_interps[q, f]
+    mapped = MappedHdivInterpolants(interps, X)
+
+    # side f of a 2D element goes from vertex f to the next one
+    g = mod1(f + 1, NG)
+    t = SVector{2, T}(X[1, g] - X[1, f], X[2, g] - X[2, f])
+    len = norm(t)
+    n = SVector{2, T}(t[2], -t[1]) / len
+    ref_len = _is_shifted(boundary_element(e, f)) ? 1.0 : 2.0
+
+    N_reduced = (mapped.N * n)[boundary_dofs(e, f)]
+    return MappedHdivSurfaceInterpolants(
+        mapped.X_q, mapped.N, N_reduced, len / ref_len * interps.w, n
+    )
 end

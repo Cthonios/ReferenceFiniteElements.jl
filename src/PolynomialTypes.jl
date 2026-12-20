@@ -43,6 +43,9 @@ struct NoInterpolation <: AbstractPolynomialType
 end
 """
 $(TYPEDEF)
+H(div) conforming vector valued functions. Only the lowest order is implemented,
+on `Tri` and `Quad`. The dof of an edge is the total flux out of the element
+through that edge.
 """
 struct RaviartThomas <: AbstractPolynomialType
 end

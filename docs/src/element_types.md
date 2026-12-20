@@ -42,6 +42,16 @@ RaviartThomas
 Serendipity
 ```
 
+# H(div) elements
+`Quad{RaviartThomas, 0}` and `Tri{RaviartThomas, 0}` have one dof per edge, the
+flux out of the element through that edge.
+```@docs
+geometry_element
+StaticHdivInterpolants
+MappedHdivInterpolants
+MappedHdivSurfaceInterpolants
+```
+
 # Quadrature types
 ```@docs
 GaussLegendre

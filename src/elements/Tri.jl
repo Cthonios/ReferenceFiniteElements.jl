@@ -260,9 +260,7 @@ end
 ########################################################################
 # Raviart-Thomas implementation
 ########################################################################
-function boundary_dofs(::Tri{RaviartThomas, 0})
-    return reshape(collect(1:3), 1, 3)
-end
+boundary_dofs(::Tri{RaviartThomas, 0}) = reshape(collect(1:3), 1, 3)
 function dof_coordinates(::Tri{RaviartThomas, 0})
     # edge midpoints of reference triangle
     return [
@@ -270,35 +268,21 @@ function dof_coordinates(::Tri{RaviartThomas, 0})
         0.0  0.5  0.5
     ]
 end
+geometry_element(::Tri{RaviartThomas, 0}) = Tri{Lagrange, 1}()
 interior_dofs(::Tri{RaviartThomas, 0}) = Int[]
 num_cell_dofs(::Tri{RaviartThomas, 0}) = 3
+num_dofs_on_boundary(::Tri{RaviartThomas, 0}, ::Int) = 1
 num_interior_dofs(::Tri{RaviartThomas, 0}) = 0
 
-function geometry_shape_function_value(::Tri{RaviartThomas, 0}, ξ)
-    return shape_function_value(Tri{Lagrange, 1}(), ξ)
-end
-
-function geometry_shape_function_gradient(::Tri{RaviartThomas, 0}, ξ)
-    return shape_function_gradient(Tri{Lagrange, 1}(), ξ)
-end
-
 # https://defelement.org/elements/examples/triangle-raviart-thomas-lagrange-0.html
-# but re-ordered for exodus numbering
+# but re-ordered for exodus numbering and signed such that each function
+# has a unit flux out of its own edge
 function shape_function_value(::Tri{RaviartThomas, 0}, ξ)
-    N = Matrix{Float64}(undef, 3, 2)
-    #
-    N[1, 1] = -ξ[1]
-    N[1, 2] = 1 - ξ[2]
-    #
-    N[2, 1] = -ξ[1]
-    N[2, 2] = -ξ[2]
-    #
-    N[3, 1] = ξ[1] - 1
-    N[3, 2] = ξ[2]
-
-    return N
+    return [
+        ξ[1]        ξ[2] - 1.0;
+        ξ[1]        ξ[2];
+        ξ[1] - 1.0  ξ[2]
+    ]
 end
 
-function shape_function_divergence(::Tri{RaviartThomas, 0}, ξ)
-    return [-2., -2., 2.]
-end
+shape_function_divergence(::Tri{RaviartThomas, 0}, ξ) = fill(2.0, 3)
