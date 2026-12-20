@@ -199,8 +199,8 @@ end
 function shape_function_value(::Edge{Lagrange, 2, true}, ξ::Number)
     return [
         (1.0 - ξ) * (1.0 - 2.0 * ξ),
-        4.0 * ξ * (1.0 - ξ),
         ξ * (2.0 * ξ - 1.0),
+        4.0 * ξ * (1.0 - ξ),
     ]
 end
 
@@ -216,8 +216,8 @@ end
 function shape_function_gradient(::Edge{Lagrange, 2, true}, ξ::Number)
     return [
         4.0 * ξ - 3.0,
-        4.0 - 8.0 * ξ,
         4.0 * ξ - 1.0,
+        4.0 - 8.0 * ξ,
     ]
 end
 

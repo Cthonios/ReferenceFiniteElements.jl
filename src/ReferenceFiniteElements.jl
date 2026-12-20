@@ -23,6 +23,9 @@ export Vertex
 
 # interpolants
 # export H1OrL2Interpolants
+export ArrayInterpolants
+export MappedArrayInterpolants
+export MappedArraySurfaceInterpolants
 export MappedH1OrL2Interpolants
 export MappedH1OrL2SurfaceInterpolants
 export StaticH1OrL2Interpolants
@@ -41,7 +44,9 @@ export GaussLegendre
 export GaussLobattoLegendre
 
 # reference fe
+export ArrayReferenceFE
 export ReferenceFE
+export cell_interpolants
 export cell_quadrature_point
 export cell_quadrature_weight
 export cell_shape_function_gradient
@@ -49,6 +54,7 @@ export cell_shape_function_hessian
 export cell_shape_function_value
 export num_cell_quadrature_points
 export num_surface_quadrature_points
+export surface_interpolants
 export surface_quadrature_point
 export surface_quadrature_weight
 export surface_shape_function_gradient
@@ -98,6 +104,9 @@ include("elements/Tri.jl")
 include("elements/Hex.jl")
 include("elements/Tet.jl")
 include("elements/Enriched.jl")
+
+# array backed reference elements
+include("ArrayReferenceFE.jl")
 
 # just precompiling some of the more standard elements for now
 # to reduce precompile time...

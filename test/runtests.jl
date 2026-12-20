@@ -696,6 +696,7 @@ end
 
 include("TestEnriched.jl")
 include("TestSurfaceJacobian.jl")
+include("TestArrayReferenceFE.jl")
 
 @testset "Face dofs follow face_vertices" begin
   for el in (Tet{Lagrange, 1}(), Tet{Lagrange, 2}(), Tet{EnrichedLagrange, 2}())
@@ -705,6 +706,24 @@ end
 
 @testset "Triangle hessians" begin
   test_tri_hessian_against_finite_differences()
+end
+
+@testset "Quadratic edges are nodal at their dof coordinates" begin
+  for shifted in (false, true)
+    el = Edge{Lagrange, 2}(; shifted = shifted)
+    Xs = vec(dof_coordinates(el))
+    N = reduce(hcat, [ReferenceFiniteElements.shape_function_value(el, x) for x in Xs])
+    @test N ≈ I
+    h = 1e-6
+    for ξ in range(Xs[1], 1., length = 5)
+      ∇N = vec(ReferenceFiniteElements.shape_function_gradient(el, ξ))
+      ∇∇N = vec(ReferenceFiniteElements.shape_function_hessian(el, ξ))
+      fd_∇N = (ReferenceFiniteElements.shape_function_value(el, ξ + h) - ReferenceFiniteElements.shape_function_value(el, ξ - h)) / 2h
+      fd_∇∇N = (vec(ReferenceFiniteElements.shape_function_gradient(el, ξ + h)) - vec(ReferenceFiniteElements.shape_function_gradient(el, ξ - h))) / 2h
+      @test ∇N ≈ fd_∇N atol = 1e-8
+      @test ∇∇N ≈ fd_∇∇N atol = 1e-6
+    end
+  end
 end
 
 @testset "Enriched elements" begin
