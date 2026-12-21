@@ -52,6 +52,15 @@ MappedHdivInterpolants
 MappedHdivSurfaceInterpolants
 ```
 
+# L2 elements
+Pass `StaticL2Interpolants` to `ReferenceFE` for the shape functions of a discontinuous
+space of any degree, including `0`, on elements with straight sides.
+```@docs
+linear_element
+StaticL2Interpolants
+MappedH1OrL2Interpolants(::StaticL2Interpolants, ::Any)
+```
+
 # Quadrature types
 ```@docs
 GaussLegendre

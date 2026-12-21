@@ -9,6 +9,7 @@ export boundary_dofs
 export dof_coordinates
 export geometry_element
 export interior_dofs
+export linear_element
 export num_cell_dofs
 export num_dofs_on_boundary
 export num_interior_dofs
@@ -31,6 +32,7 @@ export MappedHdivSurfaceInterpolants
 export StaticH1OrL2Interpolants
 export StaticH1OrL2InterpolantsWithHessians
 export StaticHdivInterpolants
+export StaticL2Interpolants
 
 # polynomial types
 export EnrichedLagrange

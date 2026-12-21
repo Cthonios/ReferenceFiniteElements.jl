@@ -28,6 +28,12 @@ $(TYPEDSIGNATURES)
 Returns the polynomial type ``PT``.
 """
 polynomial_type(::AbstractElementType{D, PT, PD}) where {D, PT, PD} = PT
+
+"""
+$(TYPEDSIGNATURES)
+Linear Lagrange element of the same shape.
+"""
+linear_element(e::AbstractElementType) = Base.typename(typeof(e)).wrapper{Lagrange, 1}()
 """
 $(TYPEDSIGNATURES)
 Returns the polynomial degree ``CD``.
