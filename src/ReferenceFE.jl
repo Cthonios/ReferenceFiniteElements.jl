@@ -63,6 +63,38 @@ end
 shape_function_hessian(interps::AbstractVector{T}, q::Int) where T <: StaticH1OrL2InterpolantsWithHessians = interps[q].∇∇N_ξ
 shape_function_hessian(interps::AbstractMatrix{T}, q::Int, f::Int) where T <: StaticH1OrL2InterpolantsWithHessians = interps[q, f].∇∇N_ξ
 
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+Shape functions of a discontinuous space on an element whose geometry is mapped by
+the linear element of the same shape, see `linear_element`. `NG` is its number of nodes.
+"""
+struct StaticL2Interpolants{
+    RT <: Number,
+    ND, NN, NDNN, NG, NDNG
+} <: AbstractStaticH1OrL2Interpolants
+    w::RT
+    ξ::SVector{ND, RT}
+    N::SVector{NN, RT}
+    ∇N_ξ::SMatrix{NN, ND, RT, NDNN}
+    geometry_N::SVector{NG, RT}
+    geometry_∇N_ξ::SMatrix{NG, ND, RT, NDNG}
+end
+
+function StaticL2Interpolants(el_type::AbstractElementType, ξ, w)
+    ND = dimension(el_type)
+    NN = num_cell_dofs(el_type)
+    g_type = linear_element(el_type)
+    NG = num_cell_dofs(g_type)
+    return StaticL2Interpolants(
+        w, SVector{ND, Float64}(ξ),
+        SVector{NN, Float64}(shape_function_value(el_type, ξ)),
+        SMatrix{NN, ND, Float64, ND * NN}(shape_function_gradient(el_type, ξ)),
+        SVector{NG, Float64}(shape_function_value(g_type, ξ)),
+        SMatrix{NG, ND, Float64, ND * NG}(shape_function_gradient(g_type, ξ))
+    )
+end
+
 abstract type AbstractStaticHdivInterpolants <: AbstractStaticInterpolants end
 
 """
@@ -145,6 +177,24 @@ function _setup_cell_interpolants(
 )
     ξs, ws = cell_quadrature_points_and_weights(el_type, q_rule)
     return [StaticHdivInterpolants(el_type, ξ, w) for (w, ξ) in zip(ws, eachcol(ξs))]
+end
+
+function _setup_cell_interpolants(
+    el_type::AbstractElementType,
+    q_rule::AbstractQuadratureType,
+    ::Type{<:StaticL2Interpolants}
+)
+    ξs, ws = cell_quadrature_points_and_weights(el_type, q_rule)
+    return [StaticL2Interpolants(el_type, ξ, w) for (w, ξ) in zip(ws, eachcol(ξs))]
+end
+
+function _setup_surface_interpolants(
+    el_type::AbstractElementType,
+    q_rule::AbstractQuadratureType,
+    type::Type{<:StaticL2Interpolants}
+)
+    ξs, ws = surface_quadrature_points_and_weights(el_type, q_rule)
+    return [type(el_type, ξs[:, q, f], ws[q, f]) for q in axes(ξs, 2), f in axes(ξs, 3)]
 end
 
 function _setup_surface_interpolants(
@@ -301,7 +351,9 @@ polynomial_degree(re::ReferenceFE) = polynomial_degree(element(re))
 vertex_coordinates(re::ReferenceFE) = vertex_coordinates(element(re))
 
 # dof interface
-geometry_element(re::ReferenceFE) = geometry_element(element(re))
+geometry_element(re::ReferenceFE) = _geometry_element(element(re), eltype(re.cell_interps))
+_geometry_element(e::AbstractElementType, ::Type) = geometry_element(e)
+_geometry_element(e::AbstractElementType, ::Type{<:StaticL2Interpolants}) = linear_element(e)
 boundary_dofs(re::ReferenceFE) = re.boundary_dofs
 boundary_dofs(re::ReferenceFE, f::Int) = re.boundary_dofs[f]
 dof_coordinates(re::ReferenceFE) = dof_coordinates(element(re))
@@ -372,6 +424,23 @@ function MappedH1OrL2Interpolants(interps::StaticH1OrL2Interpolants, X)
     JxW = det(J) * w
   
     return MappedH1OrL2Interpolants(X_q, N, ∇N_X, JxW)
+end
+
+"""
+$(TYPEDSIGNATURES)
+The geometry is mapped with the linear element, so `X` has the coordinates of the
+vertices as columns.
+"""
+function MappedH1OrL2Interpolants(interps::StaticL2Interpolants, X)
+    J = (X * interps.geometry_∇N_ξ)'
+    ∇N_X = (inv(J) * interps.∇N_ξ')'
+    return MappedH1OrL2Interpolants(X * interps.geometry_N, interps.N, ∇N_X, det(J) * interps.w)
+end
+
+function MappedH1OrL2Interpolants(
+    e::ReferenceFE{E, Q, BD, BN, <:AbstractVector{<:StaticL2Interpolants}}, X, q
+) where {E, Q, BD, BN}
+    return MappedH1OrL2Interpolants(e.cell_interps[q], X)
 end
 
 dimension(interps::MappedH1OrL2Interpolants) = size(interps.∇N_X, 1)
