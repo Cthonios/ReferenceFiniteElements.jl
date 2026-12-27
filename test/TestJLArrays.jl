@@ -167,9 +167,9 @@ function test_hdiv_kernels(ArrayType, el)
   re = ReferenceFE(el, GaussLegendre(2))
   re_dev = _adapted(ArrayType, re)
   X, detA = _physical_nodes(_vertex_nodes(el))
-  NN, NQ = num_cell_dofs(re), num_cell_quadrature_points(re)
+  ND, NN, NQ = dimension(re), num_cell_dofs(re), num_cell_quadrature_points(re)
   host = [MappedHdivInterpolants(re, X, q) for q in 1:NQ]
-  JxW, (X_q, N, divN) = _run_kernel(ArrayType, _hdiv_kernel!, NQ, (2, 2 * NN, NN), re_dev, X)
+  JxW, (X_q, N, divN) = _run_kernel(ArrayType, _hdiv_kernel!, NQ, (ND, ND * NN, NN), re_dev, X)
   @test JxW ≈ map(m -> m.JxW, host)
   @test sum(JxW) ≈ q_weight_sum(el) * detA
   @test X_q ≈ _columns(m -> m.X_q, host)
@@ -178,7 +178,7 @@ function test_hdiv_kernels(ArrayType, el)
 
   NQ, NB = num_surface_quadrature_points(re), num_boundaries(re)
   host = vec([MappedHdivSurfaceInterpolants(re, X, q, f) for q in 1:NQ, f in 1:NB])
-  JxW, (X_q, N, n) = _run_kernel(ArrayType, _hdiv_surface_kernel!, NQ * NB, (2, 1, 2), re_dev, X, NQ)
+  JxW, (X_q, N, n) = _run_kernel(ArrayType, _hdiv_surface_kernel!, NQ * NB, (ND, 1, ND), re_dev, X, NQ)
   @test JxW ≈ map(m -> m.JxW, host)
   @test X_q ≈ _columns(m -> m.X_q, host)
   @test N ≈ _columns(m -> m.N_reduced, host)
@@ -247,7 +247,9 @@ end
   test_cell_kernels(JLArray, re, _vertex_nodes(el), q_weight_sum(el))
 end
 
-@testset "JLArrays - H(div) - $el" for el in (Quad{RaviartThomas, 0}(), Tri{RaviartThomas, 0}())
+@testset "JLArrays - H(div) - $el" for el in (
+  Quad{RaviartThomas, 0}(), Tri{RaviartThomas, 0}(), Hex{RaviartThomas, 0}(), Tet{RaviartThomas, 0}()
+)
   test_hdiv_kernels(JLArray, el)
 end
 

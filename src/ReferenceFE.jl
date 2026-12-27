@@ -606,7 +606,6 @@ end
 
 """
 $(TYPEDSIGNATURES)
-Only for 2D elements.
 """
 function MappedHdivSurfaceInterpolants(
     e::ReferenceFE, X::SMatrix{2, NG, T, NX}, q::Integer, f::Integer
@@ -621,6 +620,27 @@ function MappedHdivSurfaceInterpolants(
         mapped.X_q, mapped.N, N_reduced, det_J * interps.w, n
     )
 end
+
+# With F = ∂X/∂ξ, Nanson's formula n da = det(F) F^{-T} n_ξ da_ξ gives the normal and
+# the area at each point, also on faces of a hexahedron that are not planar
+function MappedHdivSurfaceInterpolants(
+    e::ReferenceFE, X::SMatrix{3, NG, T, NX}, q::Integer, f::Integer
+) where {NG, T <: Number, NX}
+    interps = e.surf_interps[q, f]
+    mapped = MappedHdivInterpolants(interps, X)
+    F = X * interps.geometry_∇N_ξ
+    n_ξ = SVector{3, Float64}(e.boundary_normals[1, f], e.boundary_normals[2, f], e.boundary_normals[3, f])
+    n_da = det(F) * (inv(F)' * n_ξ) * _face_area_ratio(element(e), f)
+    da = norm(n_da)
+    n = n_da / da
+
+    N_reduced = (mapped.N * n)[boundary_dofs(e, f)]
+    return MappedHdivSurfaceInterpolants(mapped.X_q, mapped.N, N_reduced, da * interps.w, n)
+end
+
+# area of a face of the reference element over that of the element of its quadrature rule
+_face_area_ratio(::AbstractHex, f::Integer) = 1.0
+_face_area_ratio(::AbstractTet, f::Integer) = f == 2 ? sqrt(3.0) : 1.0
 
 # unit tangent of side f of a 2D element, which goes from vertex f to the next one,
 # and the ratio of its physical to its reference length
