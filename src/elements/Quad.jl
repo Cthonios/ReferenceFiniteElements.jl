@@ -280,6 +280,29 @@ end
 shape_function_divergence(::Quad{RaviartThomas, 0}, ξ) = fill(0.25, 4)
 
 ########################################################################
+# Nedelec (first kind) implementation
+########################################################################
+boundary_dofs(::Quad{NedelecFirstKind, 0}) = reshape(collect(1:4), 1, 4)
+dof_coordinates(::Quad{NedelecFirstKind, 0}) = dof_coordinates(Quad{RaviartThomas, 0}())
+geometry_element(::Quad{NedelecFirstKind, 0}) = Quad{Lagrange, 1}()
+interior_dofs(::Quad{NedelecFirstKind, 0}) = Int[]
+num_cell_dofs(::Quad{NedelecFirstKind, 0}) = 4
+num_dofs_on_boundary(::Quad{NedelecFirstKind, 0}, ::Int) = 1
+num_interior_dofs(::Quad{NedelecFirstKind, 0}) = 0
+
+# the Raviart-Thomas functions rotated by 90 degrees, see Tri
+function shape_function_value(::Quad{NedelecFirstKind, 0}, ξ)
+    return [
+        (1.0 - ξ[2]) / 4.0   0.0;
+        0.0                  (ξ[1] + 1.0) / 4.0;
+        -(ξ[2] + 1.0) / 4.0  0.0;
+        0.0                  (ξ[1] - 1.0) / 4.0
+    ]
+end
+
+shape_function_curl(::Quad{NedelecFirstKind, 0}, ξ) = fill(0.25, 4)
+
+########################################################################
 # Quad8 implementation
 ########################################################################
 Quad{Serendipity, 1}() = Quad{Lagrange, 1}()

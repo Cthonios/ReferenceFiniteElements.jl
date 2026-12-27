@@ -80,6 +80,25 @@ end
   _store!(n, mapped.n, I)
 end
 
+@kernel function _hcurl_kernel!(JxW, X_q, N, curlN, re, X)
+  q = @index(Global)
+  mapped = MappedHcurlInterpolants(re, X, q)
+  JxW[q] = mapped.JxW
+  _store!(X_q, mapped.X_q, q)
+  _store!(N, mapped.N, q)
+  _store!(curlN, mapped.curlN_X, q)
+end
+
+@kernel function _hcurl_surface_kernel!(JxW, X_q, N, t, re, X, NQ)
+  I = @index(Global)
+  q, f = mod1(I, NQ), (I - 1) ÷ NQ + 1
+  mapped = MappedHcurlSurfaceInterpolants(re, X, q, f)
+  JxW[I] = mapped.JxW
+  _store!(X_q, mapped.X_q, I)
+  _store!(N, mapped.N_reduced, I)
+  _store!(t, mapped.t, I)
+end
+
 # runs the kernel on n work items with outputs of the given numbers of rows
 function _run_kernel(ArrayType, kernel, n, rows, args...)
   JxW = ArrayType(zeros(n))
@@ -166,6 +185,27 @@ function test_hdiv_kernels(ArrayType, el)
   @test n ≈ _columns(m -> m.n, host)
 end
 
+function test_hcurl_kernels(ArrayType, el)
+  re = ReferenceFE(el, GaussLegendre(2))
+  re_dev = _adapted(ArrayType, re)
+  X, _ = _physical_nodes(_vertex_nodes(el))
+  NN, NQ = num_cell_dofs(re), num_cell_quadrature_points(re)
+  host = [MappedHcurlInterpolants(re, X, q) for q in 1:NQ]
+  JxW, (X_q, N, curlN) = _run_kernel(ArrayType, _hcurl_kernel!, NQ, (2, 2 * NN, NN), re_dev, X)
+  @test JxW ≈ map(m -> m.JxW, host)
+  @test X_q ≈ _columns(m -> m.X_q, host)
+  @test N ≈ _columns(m -> m.N, host)
+  @test curlN ≈ _columns(m -> m.curlN_X, host)
+
+  NQ, NB = num_surface_quadrature_points(re), num_boundaries(re)
+  host = vec([MappedHcurlSurfaceInterpolants(re, X, q, f) for q in 1:NQ, f in 1:NB])
+  JxW, (X_q, N, t) = _run_kernel(ArrayType, _hcurl_surface_kernel!, NQ * NB, (2, 1, 2), re_dev, X, NQ)
+  @test JxW ≈ map(m -> m.JxW, host)
+  @test X_q ≈ _columns(m -> m.X_q, host)
+  @test N ≈ _columns(m -> m.N_reduced, host)
+  @test t ≈ _columns(m -> m.t, host)
+end
+
 const H1_ELEMENTS = (
   Edge{Lagrange, 1}(),
   Edge{Lagrange, 2}(),
@@ -209,4 +249,8 @@ end
 
 @testset "JLArrays - H(div) - $el" for el in (Quad{RaviartThomas, 0}(), Tri{RaviartThomas, 0}())
   test_hdiv_kernels(JLArray, el)
+end
+
+@testset "JLArrays - H(curl) - $el" for el in (Quad{NedelecFirstKind, 0}(), Tri{NedelecFirstKind, 0}())
+  test_hcurl_kernels(JLArray, el)
 end

@@ -132,6 +132,42 @@ end
 shape_function_divergence(interps::AbstractVector{T}, q::Int) where T <: StaticHdivInterpolants = interps[q].divN_ξ
 shape_function_divergence(interps::AbstractMatrix{T}, q::Int, f::Int) where T <: StaticHdivInterpolants = interps[q, f].divN_ξ
 
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+Vector valued shape functions with one row per dof and their scalar curls,
+``∂N_2/∂ξ_1 - ∂N_1/∂ξ_2``, so only for 2D elements. `NG` is the number of nodes
+of the element that maps the geometry, see `geometry_element`.
+"""
+struct StaticHcurlInterpolants{
+    RT <: Number,
+    ND, NN, NDNN, NG, NDNG
+} <: AbstractStaticInterpolants
+    w::RT
+    ξ::SVector{ND, RT}
+    N::SMatrix{NN, ND, RT, NDNN}
+    curlN_ξ::SVector{NN, RT}
+    geometry_N::SVector{NG, RT}
+    geometry_∇N_ξ::SMatrix{NG, ND, RT, NDNG}
+end
+
+function StaticHcurlInterpolants(el_type::AbstractElementType, ξ, w)
+    ND = dimension(el_type)
+    NN = num_cell_dofs(el_type)
+    g_type = geometry_element(el_type)
+    NG = num_cell_dofs(g_type)
+    return StaticHcurlInterpolants(
+        w, SVector{ND, Float64}(ξ),
+        SMatrix{NN, ND, Float64, ND * NN}(shape_function_value(el_type, ξ)),
+        SVector{NN, Float64}(shape_function_curl(el_type, ξ)),
+        SVector{NG, Float64}(shape_function_value(g_type, ξ)),
+        SMatrix{NG, ND, Float64, ND * NG}(shape_function_gradient(g_type, ξ))
+    )
+end
+
+shape_function_curl(interps::AbstractVector{T}, q::Int) where T <: StaticHcurlInterpolants = interps[q].curlN_ξ
+shape_function_curl(interps::AbstractMatrix{T}, q::Int, f::Int) where T <: StaticHcurlInterpolants = interps[q, f].curlN_ξ
+
 function _setup_cell_interpolants(
     el_type::AbstractElementType,
     q_rule::AbstractQuadratureType,
@@ -173,10 +209,10 @@ end
 function _setup_cell_interpolants(
     el_type::AbstractElementType,
     q_rule::AbstractQuadratureType,
-    ::Type{<:StaticHdivInterpolants}
+    type::Type{<:Union{StaticHcurlInterpolants, StaticHdivInterpolants}}
 )
     ξs, ws = cell_quadrature_points_and_weights(el_type, q_rule)
-    return [StaticHdivInterpolants(el_type, ξ, w) for (w, ξ) in zip(ws, eachcol(ξs))]
+    return [type(el_type, ξ, w) for (w, ξ) in zip(ws, eachcol(ξs))]
 end
 
 function _setup_cell_interpolants(
@@ -280,7 +316,7 @@ end
 function _setup_surface_interpolants(
     el_type::AbstractElementType,
     q_rule::AbstractQuadratureType,
-    type::Type{<:StaticHdivInterpolants}
+    type::Type{<:Union{StaticHcurlInterpolants, StaticHdivInterpolants}}
 )
     ξs, ws = surface_quadrature_points_and_weights(el_type, q_rule)
     return [type(el_type, ξs[:, q, f], ws[q, f]) for q in axes(ξs, 2), f in axes(ξs, 3)]
@@ -288,6 +324,7 @@ end
 
 _default_interpolants_type(::AbstractElementType{D, Lagrange, PD}) where {D, PD} = StaticH1OrL2Interpolants
 _default_interpolants_type(::AbstractElementType{D, EnrichedLagrange, PD}) where {D, PD} = StaticH1OrL2Interpolants
+_default_interpolants_type(::AbstractElementType{D, NedelecFirstKind, PD}) where {D, PD} = StaticHcurlInterpolants
 _default_interpolants_type(::AbstractElementType{D, RaviartThomas, PD}) where {D, PD} = StaticHdivInterpolants
 _default_interpolants_type(::AbstractElementType{D, Serendipity, PD}) where {D, PD} = StaticH1OrL2Interpolants
 
@@ -372,6 +409,8 @@ surface_quadrature_point(re::ReferenceFE, q::Int, f::Int) = quadrature_point(re.
 surface_quadrature_weight(re::ReferenceFE, q::Int, f::Int) = quadrature_weight(re.surf_interps, q, f)
 
 # interpolation interface
+cell_shape_function_curl(re::ReferenceFE, q::Int) = shape_function_curl(re.cell_interps, q)
+surface_shape_function_curl(re::ReferenceFE, q::Int, f::Int) = shape_function_curl(re.surf_interps, q, f)
 cell_shape_function_divergence(re::ReferenceFE, q::Int) = shape_function_divergence(re.cell_interps, q)
 surface_shape_function_divergence(re::ReferenceFE, q::Int, f::Int) = shape_function_divergence(re.surf_interps, q, f)
 cell_shape_function_gradient(re::ReferenceFE, q::Int) = shape_function_gradient(re.cell_interps, q)
@@ -574,16 +613,95 @@ function MappedHdivSurfaceInterpolants(
 ) where {NG, T <: Number, NX}
     interps = e.surf_interps[q, f]
     mapped = MappedHdivInterpolants(interps, X)
-
-    # side f of a 2D element goes from vertex f to the next one
-    g = mod1(f + 1, NG)
-    t = SVector{2, T}(X[1, g] - X[1, f], X[2, g] - X[2, f])
-    len = norm(t)
-    n = SVector{2, T}(t[2], -t[1]) / len
-    ref_len = _is_shifted(boundary_element(e, f)) ? 1.0 : 2.0
+    t, det_J = _side_tangent(e, X, f)
+    n = SVector{2, T}(t[2], -t[1])
 
     N_reduced = (mapped.N * n)[boundary_dofs(e, f)]
     return MappedHdivSurfaceInterpolants(
-        mapped.X_q, mapped.N, N_reduced, len / ref_len * interps.w, n
+        mapped.X_q, mapped.N, N_reduced, det_J * interps.w, n
+    )
+end
+
+# unit tangent of side f of a 2D element, which goes from vertex f to the next one,
+# and the ratio of its physical to its reference length
+function _side_tangent(e::ReferenceFE, X::SMatrix{2, NG, T, NX}, f::Integer) where {NG, T <: Number, NX}
+    g = mod1(f + 1, NG)
+    t = SVector{2, T}(X[1, g] - X[1, f], X[2, g] - X[2, f])
+    len = norm(t)
+    ref_len = _is_shifted(boundary_element(e, f)) ? 1.0 : 2.0
+    return t / len, len / ref_len
+end
+
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+"""
+struct MappedHcurlInterpolants{A, B, C, D}
+    X_q::A
+    N::B
+    curlN_X::C
+    JxW::D
+end
+
+"""
+$(TYPEDSIGNATURES)
+Maps shape functions with the covariant Piola transform, which preserves
+circulations along the edges of the element. With `F = ∂X/∂ξ`
+
+``N_X = F^{-T} N_ξ`` and ``∇_X × N_X = ∇_ξ × N_ξ / det F``
+
+where the curl is the scalar curl in 2D. `X` has the coordinates of the vertices as
+columns. `orientations` is `1` for dofs with a positive direction counterclockwise
+around the element and `-1` for the others.
+"""
+function MappedHcurlInterpolants(interps::StaticHcurlInterpolants, X)
+    F = X * interps.geometry_∇N_ξ
+    detF = det(F)
+    return MappedHcurlInterpolants(
+        X * interps.geometry_N,
+        interps.N * inv(F),
+        interps.curlN_ξ / detF,
+        detF * interps.w
+    )
+end
+
+function MappedHcurlInterpolants(interps::StaticHcurlInterpolants, X, orientations)
+    mapped = MappedHcurlInterpolants(interps, X)
+    return MappedHcurlInterpolants(
+        mapped.X_q, orientations .* mapped.N, orientations .* mapped.curlN_X, mapped.JxW
+    )
+end
+
+function MappedHcurlInterpolants(e::ReferenceFE, X, q)
+    return MappedHcurlInterpolants(e.cell_interps[q], X)
+end
+
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+`N_reduced` has the components of the shape functions of the side along its unit
+tangent `t`, which points counterclockwise around the element.
+"""
+struct MappedHcurlSurfaceInterpolants{A, B, C, D, E}
+    X_q::A
+    N::B
+    N_reduced::C
+    JxW::D
+    t::E
+end
+
+"""
+$(TYPEDSIGNATURES)
+Only for 2D elements.
+"""
+function MappedHcurlSurfaceInterpolants(
+    e::ReferenceFE, X::SMatrix{2, NG, T, NX}, q::Integer, f::Integer
+) where {NG, T <: Number, NX}
+    interps = e.surf_interps[q, f]
+    mapped = MappedHcurlInterpolants(interps, X)
+    t, det_J = _side_tangent(e, X, f)
+    N_reduced = (mapped.N * t)[boundary_dofs(e, f)]
+    return MappedHcurlSurfaceInterpolants(
+        mapped.X_q, mapped.N, N_reduced, det_J * interps.w, t
     )
 end

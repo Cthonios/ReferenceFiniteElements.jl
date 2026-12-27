@@ -48,7 +48,7 @@ Tet
 EnrichedLagrange
 Hermite
 Lagrange
-ReferenceFiniteElements.NedelecFirstKind
+NedelecFirstKind
 ReferenceFiniteElements.NedelecSecondKind
 ReferenceFiniteElements.NoInterpolation
 RaviartThomas
@@ -63,6 +63,15 @@ geometry_element
 StaticHdivInterpolants
 MappedHdivInterpolants
 MappedHdivSurfaceInterpolants
+```
+
+# H(curl) elements
+`Quad{NedelecFirstKind, 0}` and `Tri{NedelecFirstKind, 0}` have one dof per edge, the
+circulation along that edge counterclockwise around the element.
+```@docs
+StaticHcurlInterpolants
+MappedHcurlInterpolants
+MappedHcurlSurfaceInterpolants
 ```
 
 # L2 elements

@@ -286,3 +286,26 @@ function shape_function_value(::Tri{RaviartThomas, 0}, ξ)
 end
 
 shape_function_divergence(::Tri{RaviartThomas, 0}, ξ) = fill(2.0, 3)
+
+########################################################################
+# Nedelec (first kind) implementation
+########################################################################
+boundary_dofs(::Tri{NedelecFirstKind, 0}) = reshape(collect(1:3), 1, 3)
+dof_coordinates(::Tri{NedelecFirstKind, 0}) = dof_coordinates(Tri{RaviartThomas, 0}())
+geometry_element(::Tri{NedelecFirstKind, 0}) = Tri{Lagrange, 1}()
+interior_dofs(::Tri{NedelecFirstKind, 0}) = Int[]
+num_cell_dofs(::Tri{NedelecFirstKind, 0}) = 3
+num_dofs_on_boundary(::Tri{NedelecFirstKind, 0}, ::Int) = 1
+num_interior_dofs(::Tri{NedelecFirstKind, 0}) = 0
+
+# the Raviart-Thomas functions rotated by 90 degrees, which turns outward normals
+# into counterclockwise tangents, so each function has a unit circulation along its own edge
+function shape_function_value(::Tri{NedelecFirstKind, 0}, ξ)
+    return [
+        1.0 - ξ[2]  ξ[1];
+        -ξ[2]       ξ[1];
+        -ξ[2]       ξ[1] - 1.0
+    ]
+end
+
+shape_function_curl(::Tri{NedelecFirstKind, 0}, ξ) = fill(2.0, 3)
