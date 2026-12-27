@@ -46,8 +46,8 @@ end
 """
 $(TYPEDEF)
 H(div) conforming vector valued functions. Only the lowest order is implemented,
-on `Tri` and `Quad`. The dof of an edge is the total flux out of the element
-through that edge.
+on `Tri`, `Quad`, `Tet` and `Hex`. The dof of a side, i.e. an edge in 2D and a face
+in 3D, is the total flux out of the element through that side.
 """
 struct RaviartThomas <: AbstractPolynomialType
 end

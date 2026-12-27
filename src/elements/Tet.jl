@@ -399,3 +399,34 @@ function shape_function_gradient(e::Tet{Lagrange, PD}, ξ) where PD
 
     return dN
 end
+
+########################################################################
+# Raviart-Thomas implementation
+########################################################################
+boundary_dofs(::Tet{RaviartThomas, 0}) = reshape(collect(1:4), 1, 4)
+function dof_coordinates(::Tet{RaviartThomas, 0})
+    # face centers of reference tetrahedron
+    return [
+        1.0  1.0  0.0  1.0;
+        0.0  1.0  1.0  1.0;
+        1.0  1.0  1.0  0.0
+    ] / 3.0
+end
+geometry_element(::Tet{RaviartThomas, 0}) = Tet{Lagrange, 1}()
+interior_dofs(::Tet{RaviartThomas, 0}) = Int[]
+num_cell_dofs(::Tet{RaviartThomas, 0}) = 4
+num_dofs_on_boundary(::Tet{RaviartThomas, 0}, ::Int) = 1
+num_interior_dofs(::Tet{RaviartThomas, 0}) = 0
+
+# in the order of face_vertices, 2 (ξ - ξ_f) with the vertex ξ_f opposite to face f,
+# so each function has a unit flux out of its own face
+function shape_function_value(::Tet{RaviartThomas, 0}, ξ)
+    return 2.0 * [
+        ξ[1]        ξ[2] - 1.0  ξ[3];
+        ξ[1]        ξ[2]        ξ[3];
+        ξ[1] - 1.0  ξ[2]        ξ[3];
+        ξ[1]        ξ[2]        ξ[3] - 1.0
+    ]
+end
+
+shape_function_divergence(::Tet{RaviartThomas, 0}, ξ) = fill(6.0, 4)

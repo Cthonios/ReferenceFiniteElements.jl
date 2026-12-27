@@ -56,8 +56,9 @@ Serendipity
 ```
 
 # H(div) elements
-`Quad{RaviartThomas, 0}` and `Tri{RaviartThomas, 0}` have one dof per edge, the
-flux out of the element through that edge.
+`Quad{RaviartThomas, 0}` and `Tri{RaviartThomas, 0}` have one dof per edge and
+`Hex{RaviartThomas, 0}` and `Tet{RaviartThomas, 0}` one per face, the flux out of the
+element through that edge or face.
 ```@docs
 geometry_element
 StaticHdivInterpolants

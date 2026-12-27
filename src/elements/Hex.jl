@@ -178,7 +178,28 @@ end
 ########################################################################
 # Raviart-Thomas implementation
 ########################################################################
-# TODO
+boundary_dofs(::Hex{RaviartThomas, 0}) = reshape(collect(1:6), 1, 6)
+# face centers of the reference cube
+dof_coordinates(e::Hex{RaviartThomas, 0}) = boundary_normals(e)
+geometry_element(::Hex{RaviartThomas, 0}) = Hex{Lagrange, 1}()
+interior_dofs(::Hex{RaviartThomas, 0}) = Int[]
+num_cell_dofs(::Hex{RaviartThomas, 0}) = 6
+num_dofs_on_boundary(::Hex{RaviartThomas, 0}, ::Int) = 1
+num_interior_dofs(::Hex{RaviartThomas, 0}) = 0
+
+# in the order of face_vertices, each function has a unit flux out of its own face
+function shape_function_value(::Hex{RaviartThomas, 0}, ξ)
+    return [
+        0.0                 (ξ[2] - 1.0) / 8.0  0.0;
+        (ξ[1] + 1.0) / 8.0  0.0                 0.0;
+        0.0                 (ξ[2] + 1.0) / 8.0  0.0;
+        (ξ[1] - 1.0) / 8.0  0.0                 0.0;
+        0.0                 0.0                 (ξ[3] - 1.0) / 8.0;
+        0.0                 0.0                 (ξ[3] + 1.0) / 8.0
+    ]
+end
+
+shape_function_divergence(::Hex{RaviartThomas, 0}, ξ) = fill(0.125, 6)
 
 ########################################################################
 # Hex20 implementation
