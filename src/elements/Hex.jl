@@ -4,136 +4,68 @@ $(TYPEDEF)
 struct Hex{PT, PD} <: AbstractHex{PT, PD}
 end
 
-function _edge_dof_indices(v1::Int, v2::Int, n::Int, PD::Int)
-    # Number of vertices
-    nv = 8
-
-    # Check valid edge node
-    @assert 1 ≤ n ≤ PD-1
-
-    # Edges are ordered as in the standard Hex:
-    # edge 1: 1→2
-    # edge 2: 2→3
-    # edge 3: 3→4
-    # edge 4: 4→1
-    # edge 5: 5→6
-    # edge 6: 6→7
-    # edge 7: 7→8
-    # edge 8: 8→5
-    # edge 9: 1→5
-    # edge10:2→6
-    # edge11:3→7
-    # edge12:4→8
-
-    # List of edges in vertex ordering
-    edges = [
-        (1,2), (2,3), (3,4), (4,1),
-        (5,6), (6,7), (7,8), (8,5),
-        (1,5), (2,6), (3,7), (4,8)
+# Indices of the 1D nodes of Edge{Lagrange, PD} (ends first) whose product is each node
+function _node_indices(::Quad{Lagrange, PD}) where PD
+    ns = 3:PD + 1
+    return [
+        [(1, 1), (2, 1), (2, 2), (1, 2)];
+        [(i, 1) for i in ns]; [(2, j) for j in ns];
+        [(i, 2) for i in ns]; [(1, j) for j in ns];
+        vec([(i, j) for i in ns, j in ns])
     ]
-
-    # find edge number
-    edge_num = findfirst(e -> e == (v1, v2) || e == (v2, v1), edges)
-    @assert edge_num !== nothing "Edge not found"
-
-    # Each edge has PD-1 interior DOFs
-    edge_offset = nv + (edge_num-1)*(PD-1)
-
-    # global DOF index
-    return edge_offset + n
 end
 
-function _face_dof_indices(face::Int, i::Int, j::Int, PD::Int)
-    # i,j in 2:PD (interior nodes)
-    # returns (xi_idx, eta_idx, zeta_idx)
-    if face == 1          # bottom, ζ = 1
-        return (i, j, 1)
-    elseif face == 2      # top, ζ = PD+1
-        return (i, j, PD+1)
-    elseif face == 3      # left, ξ = 1
-        return (1, i, j)
-    elseif face == 4      # right, ξ = PD+1
-        return (PD+1, i, j)
-    elseif face == 5      # front, η = 1
-        return (i, 1, j)
-    elseif face == 6      # back, η = PD+1
-        return (i, PD+1, j)
-    else
-        error("Invalid face index $face")
-    end
+# Exodus HEX27 order, used for every degree: vertices, bottom, vertical and top edges,
+# interior, then the faces -z, +z, -x, +x, -y, +y
+function _node_indices(::Hex{Lagrange, PD}) where PD
+    PD == 0 && return [(1, 1, 1)]
+    ns = 3:PD + 1
+    quad = _node_indices(Quad{Lagrange, PD}())
+    vertices, edges, face = quad[1:4], quad[5:4 * PD], quad[4 * PD + 1:end]
+    return [
+        [(i, j, k) for k in 1:2 for (i, j) in vertices];
+        [(i, j, 1) for (i, j) in edges];
+        [(i, j, k) for (i, j) in vertices for k in ns];
+        [(i, j, 2) for (i, j) in edges];
+        [(i, j, k) for k in ns for j in ns for i in ns];
+        [(i, j, k) for k in 1:2 for (i, j) in face];
+        [(i, j, k) for i in 1:2 for (j, k) in face];
+        [(i, j, k) for j in 1:2 for (i, k) in face]
+    ]
 end
 
 ########################################################################
 # Lagrange implementation
 ########################################################################
+# The dofs of a face are in the order of the nodes of its Quad{Lagrange, PD}
 function boundary_dofs(e::Hex{Lagrange, PD}) where PD
-    # 6 faces
-    nv = num_vertices_per_cell(e)  # 8
-    ne = num_edges_per_cell(e)              # 12
-    faces = face_vertices(e)       # 4 × 6
-    edges = edge_vertices(e)       # 2 × 12
+    faces = face_vertices(e)
+    PD < 2 && return faces
 
-    # Prepare container
-    # max DOFs per face: 4 vertices + 4 * (PD - 1) edge DOFs + (PD - 1)^2 face interior
-    max_rows = 4 + 4 * (PD - 1) + (PD - 1)^2
-    F = zeros(Int, max_rows, num_faces_per_cell(e))
-
-    # Offset counters
-    edge_offset = nv + 1          # first edge DOF index
-    face_offset = nv + ne * (PD - 1) + 1  # first interior face DOF index
-
-    if PD > 1
-        for f = 1:num_faces_per_cell(e)
-            # corner vertices
-            F[1:4, f] .= faces[:, f]
-
-            row = 5
-
-            # edges of this face: the edges are assumed to follow vertex order
-            face_edge_pairs = [
-                (faces[1, f], faces[2, f]),
-                (faces[2, f], faces[3, f]),
-                (faces[3, f], faces[4, f]),
-                (faces[4, f], faces[1, f])
-            ]
-
-            for (v1, v2) in face_edge_pairs
-                # find the edge index
-                idx = findfirst(ei -> 
-                    (edges[1,ei] == v1 && edges[2,ei] == v2) ||
-                    (edges[1,ei] == v2 && edges[2,ei] == v1), 
-                    1:ne
-                )
-                if PD > 1
-                    F[row:row + PD - 2, f] .= edge_offset:edge_offset + PD - 2
-                    edge_offset += PD - 1
-                    row += PD - 1
-                end
+    nodes = _node_indices(e)
+    flip(n) = n < 3 ? 3 - n : PD + 4 - n
+    along(n, start) = start == 1 ? n : flip(n)
+    return mapreduce(hcat, eachcol(faces)) do verts
+        v1, v2, v4 = nodes[verts[1]], nodes[verts[2]], nodes[verts[4]]
+        map(_node_indices(boundary_element(e, 1))) do (i, j)
+            node = ntuple(3) do d
+                v2[d] != v1[d] ? along(i, v1[d]) :
+                v4[d] != v1[d] ? along(j, v1[d]) : v1[d]
             end
-
-            # face interior DOFs
-            if PD > 1
-                n_interior = (PD - 1)^2
-                F[row:row + n_interior - 1, f] .= face_offset:face_offset + n_interior - 1
-                face_offset += n_interior
-            end
+            findfirst(==(node), nodes)
         end
-
-        # Trim unused rows
-        # return F[1:row + (PD>1 ? n_interior : 0) - 1, :]
-        return F
-    else
-        return faces
     end
 end
 
+function dof_coordinates(e::Hex{Lagrange, PD}) where PD
+    x = dof_coordinates(Edge{Lagrange, PD}())
+    return [x[node[d]] for d in 1:3, node in _node_indices(e)]
+end
+
 function interior_dofs(e::Hex{Lagrange, PD}) where PD
-    if PD < 2
-        return Int[]
-    else
-        offset = 8 + 12 * (PD - 1) + 6 * (PD - 1)^2 + 1
-        return offset:offset + num_interior_dofs(e)
-    end
+    PD < 2 && return Int[]
+    offset = 8 + 12 * (PD - 1)
+    return offset + 1:offset + num_interior_dofs(e) |> collect
 end
 
 num_cell_dofs(::Hex{Lagrange, PD}) where PD = (PD + 1)^3
@@ -206,263 +138,118 @@ function shape_function_gradient(::Hex{Lagrange, 1}, ξ)
     return Ns
 end
 
-function shape_function_hessian(::Hex{Lagrange, 1}, _)
-    return zeros(3, 3, 8)
+function shape_function_hessian(e::Hex{Lagrange, 1}, ξ)
+    X = vertex_coordinates(e)
+    ∇∇N = zeros(eltype(ξ), 8, 3, 3)
+    for (i, j, k) in ((1, 2, 3), (2, 3, 1), (3, 1, 2)), a in 1:8
+        ∇∇N[a, i, j] = ∇∇N[a, j, i] = 0.125 * X[i, a] * X[j, a] * (1 + X[k, a] * ξ[k])
+    end
+    return ∇∇N
+end
+
+# values and derivatives of the 1D functions, indexed by [direction][derivative order + 1]
+function _axis_functions(::Hex{Lagrange, PD}, ξ, order::Int) where PD
+    e = Edge{Lagrange, PD}()
+    fs = (shape_function_value, shape_function_gradient, shape_function_hessian)
+    return [[vec(f(e, ξ[d])) for f in fs[1:order + 1]] for d in 1:3]
 end
 
 function shape_function_value(e::Hex{Lagrange, PD}, ξ) where PD
-    # ξ = [ξ, η, ζ] in reference coordinates
-
-    le = boundary_element(boundary_element(e))
-    # 1D reference shape functions along [0..PD] nodes
-    coords_1d = dof_coordinates(le)  # 1D coords along [-1,1]
-    N_1D = shape_function_value(le, coords_1d, ξ[1])
-    M_1D = shape_function_value(le, coords_1d, ξ[2])
-    L_1D = shape_function_value(le, coords_1d, ξ[3])
-
-    N = Vector{eltype(ξ)}(undef, num_cell_dofs(e))
-    idx = 1
-
-    # ------------------------
-    # 1) vertices (corners)
-    # ------------------------
-    for v in 1:8
-        # vertex mapping: standard Hex
-        # 1: (-1,-1,-1), 2:(1,-1,-1), 3:(1,1,-1), 4:(-1,1,-1)
-        # 5: (-1,-1,1), etc.
-        # The vertex index corresponds to 1D index along ξ, η, ζ
-        i = (v == 1 || v == 4 || v == 5 || v == 8) ? 1 : PD+1
-        j = (v == 1 || v == 2 || v == 5 || v == 6) ? 1 : PD+1
-        k = (v <= 4) ? 1 : PD+1
-        N[idx] = N_1D[i] * M_1D[j] * L_1D[k]
-        idx += 1
-    end
-
-    # ------------------------
-    # 2) edges
-    # ------------------------
-    # 12 edges: each edge varies along one coordinate with others fixed
-    # Use edge_vertices(e) to know which vertices it connects
-    for (v1, v2) in eachcol(edge_vertices(e))
-        # find 1D index along edge direction
-        for n in 2:PD
-            # ξ along edge: linear mapping from v1->v2
-            # determine which 1D index varies
-            # The other 2 coordinates are fixed to vertex v1
-            i1 = (v1 <= 4 ? 1 : PD+1)
-            j1 = (v1==1 || v1==2 || v1==5 || v1==6 ? 1 : PD+1)
-            k1 = (v1 <= 4 ? 1 : PD+1)
-            # identify which coordinate varies along edge
-            if v2 - v1 in (1,5)  # ξ varies
-                xi = n
-                yi = j1
-                zi = k1
-            elseif v2 - v1 in (2,6) # η varies
-                xi = i1
-                yi = n
-                zi = k1
-            else # ζ varies
-                xi = i1
-                yi = j1
-                zi = n
-            end
-            N[idx] = N_1D[xi] * M_1D[yi] * L_1D[zi]
-            idx += 1
-        end
-    end
-
-    # ------------------------
-    # 3) face interiors
-    # ------------------------
-    # 6 faces: each face varies along 2 coordinates, 1 fixed
-    for f in 1:num_faces(e)
-        verts = face_vertices(e)[:, f]
-        # determine fixed coordinate (ξ,η,ζ)
-        # use 1D indices for interior points 2:PD
-        for i in 2:PD
-            for j in 2:PD
-                # map i,j to the two varying directions depending on face
-                # fixed coordinate = first vertex's fixed direction
-                # Example: bottom face ξ-η plane at ζ=1
-                # This part requires careful face->coordinate mapping
-                # For simplicity assume function face_dof_indices(f, i, j) exists
-                xi, yi, zi = _face_dof_indices(f, i, j, PD)
-                N[idx] = N_1D[xi] * M_1D[yi] * L_1D[zi]
-                idx += 1
-            end
-        end
-    end
-
-    # ------------------------
-    # 4) interior cell DOFs
-    # ------------------------
-    if PD > 2
-        for i in 2:PD
-            for j in 2:PD
-                for k in 2:PD
-                    N[idx] = N_1D[i] * M_1D[j] * L_1D[k]
-                    idx += 1
-                end
-            end
-        end
-    end
-
-    return N
+    N = _axis_functions(e, ξ, 0)
+    return [prod(N[d][1][node[d]] for d in 1:3) for node in _node_indices(e)]
 end
 
 function shape_function_gradient(e::Hex{Lagrange, PD}, ξ) where PD
-    le = boundary_element(boundary_element(e))
-
-    coords_1d = dof_coordinates(le)
-
-    Nx  = shape_function_value(le, coords_1d, ξ[1])
-    Ny  = shape_function_value(le, coords_1d, ξ[2])
-    Nz  = shape_function_value(le, coords_1d, ξ[3])
-
-    dNx = shape_function_gradient(le, coords_1d, ξ[1])
-    dNy = shape_function_gradient(le, coords_1d, ξ[2])
-    dNz = shape_function_gradient(le, coords_1d, ξ[3])
-
-    ndofs = num_cell_dofs(e)
-    G = Matrix{eltype(ξ)}(undef, ndofs, 3)
-
-    idx = 1
-
-    # -----------------------
-    # vertices
-    # -----------------------
-    for k in (1, PD + 1), j in (1, PD + 1), i in (1, PD + 1)
-        G[idx, 1] = dNx[i] * Ny[j] * Nz[k]
-        G[idx, 2] = Nx[i] * dNy[j] * Nz[k]
-        G[idx, 3] = Nx[i] * Ny[j] * dNz[k]
-        idx += 1
-    end
-
-    # -----------------------
-    # edges
-    # -----------------------
-    for (v1, v2) in eachcol(boundary_dofs(e))
-        for n in 2:PD
-            i, j, k = _edge_dof_indices(v1, v2, n, PD)
-
-            G[idx, 1] = dNx[i] * Ny[j] * Nz[k]
-            G[idx, 2] = Nx[i] * dNy[j] * Nz[k]
-            G[idx, 3] = Nx[i] * Ny[j] * dNz[k]
-            idx += 1
-        end
-    end
-
-    # -----------------------
-    # face interiors
-    # -----------------------
-    for f in 1:6
-        for iₗ in 2:PD, jₗ in 2:PD
-            i, j, k = _face_dof_indices(f, iₗ, jₗ, PD)
-
-            G[idx, 1] = dNx[i] * Ny[j] * Nz[k]
-            G[idx, 2] = Nx[i] * dNy[j] * Nz[k]
-            G[idx, 3] = Nx[i] * Ny[j] * dNz[k]
-            idx += 1
-        end
-    end
-
-    # -----------------------
-    # cell interior
-    # -----------------------
-    if PD > 2
-        for i in 2:PD, j in 2:PD, k in 2:PD
-            G[idx, 1] = dNx[i] * Ny[j] * Nz[k]
-            G[idx, 2] = Nx[i] * dNy[j] * Nz[k]
-            G[idx, 3] = Nx[i] * Ny[j] * dNz[k]
-            idx += 1
-        end
-    end
-
-    return G
+    N = _axis_functions(e, ξ, 1)
+    return [
+        prod(N[d][1 + (d == i)][node[d]] for d in 1:3)
+        for node in _node_indices(e), i in 1:3
+    ]
 end
 
-# function shape_function_hessian(e::Hex{Lagrange, PD}, _, ξ) where PD
-#     le = boundary_element(boundary_element(e))
-
-#     coords_1d = dof_coordinates(le)
-#     Nx   = shape_function_value(le, coords_1d, ξ[1])
-#     Ny   = shape_function_value(le, coords_1d, ξ[2])
-#     Nz   = shape_function_value(le, coords_1d, ξ[3])
-
-#     dNx  = shape_function_gradient(le, coords_1d, ξ[1])
-#     dNy  = shape_function_gradient(le, coords_1d, ξ[2])
-#     dNz  = shape_function_gradient(le, coords_1d, ξ[3])
-
-#     d2Nx = shape_function_hessian(le, coords_1d, ξ[1])
-#     d2Ny = shape_function_hessian(le, coords_1d, ξ[2])
-#     d2Nz = shape_function_hessian(le, coords_1d, ξ[3])
-
-#     ndofs = num_cell_dofs(e)
-#     H = Array{eltype(ξ)}(undef, 3, 3, ndofs)
-
-#     idx = 1
-
-#     # -----------------------
-#     # vertices
-#     # -----------------------
-#     for k in (1, PD + 1), j in (1, PD + 1), i in (1, PD + 1)
-#         H[:, :, idx] = [
-#             d2Nx[i] * Ny[j] * Nz[k] dNx[i] * dNy[j] * Nz[k] dNx[i] * Ny[j] * dNz[k];
-#             dNx[i] * dNy[j] * Nz[k] Nx[i] * d2Ny[j] * Nz[k] Nx[i] * dNy[j] * dNz[k];
-#             dNx[i] * Ny[j] * dNz[k] Nx[i] * dNy[j] * dNz[k] Nx[i] * Ny[j] * d2Nz[k]
-#         ]
-#         idx += 1
-#     end
-
-#     # -----------------------
-#     # edges
-#     # -----------------------
-#     for (v1, v2) in eachcol(edge_vertices(e))
-#         for n in 2:PD
-#             i, j, k = edge_dof_indices(v1, v2, n, PD)
-#             H[:, :, idx] = [
-#                 d2Nx[i] * Ny[j] * Nz[k] dNx[i] * dNy[j] * Nz[k] dNx[i] * Ny[j] * dNz[k];
-#                 dNx[i] * dNy[j] * Nz[k] Nx[i] * d2Ny[j] * Nz[k] Nx[i] * dNy[j] * dNz[k];
-#                 dNx[i] * Ny[j] * dNz[k] Nx[i] * dNy[j] * dNz[k] Nx[i] * Ny[j] * d2Nz[k]
-#             ]
-#             idx += 1
-#         end
-#     end
-
-#     # -----------------------
-#     # face interiors
-#     # -----------------------
-#     for f in 1:6
-#         for il in 2:PD, jl in 2:PD
-#             i, j, k = face_dof_indices(f, il, jl, PD)
-
-#             H[:, :, idx] = [
-#                 d2Nx[i] * Ny[j] * Nz[k] dNx[i] * dNy[j] * Nz[k] dNx[i] * Ny[j] * dNz[k];
-#                 dNx[i] * dNy[j] * Nz[k] Nx[i] * d2Ny[j] * Nz[k] Nx[i] * dNy[j] * dNz[k];
-#                 dNx[i] * Ny[j] * dNz[k] Nx[i] * dNy[j] * dNz[k] Nx[i] * Ny[j] * d2Nz[k]
-#             ]
-#             idx += 1
-#         end
-#     end
-
-#     # -----------------------
-#     # cell interior
-#     # -----------------------
-#     if PD > 2
-#         for i in 2:PD, j in 2:PD, k in 2:PD
-#             H[:, :, idx] = [
-#                 d2Nx[i] * Ny[j] * Nz[k] dNx[i] * dNy[j] * Nz[k] dNx[i] * Ny[j] * dNz[k];
-#                 dNx[i] * dNy[j] * Nz[k] Nx[i] * d2Ny[j] * Nz[k] Nx[i] * dNy[j] * dNz[k];
-#                 dNx[i] * Ny[j] * dNz[k] Nx[i] * dNy[j] * dNz[k] Nx[i] * Ny[j] * d2Nz[k]
-#             ]
-#             idx += 1
-#         end
-#     end
-
-#     return H
-# end
+function shape_function_hessian(e::Hex{Lagrange, PD}, ξ) where PD
+    N = _axis_functions(e, ξ, 2)
+    return [
+        prod(N[d][1 + (d == i) + (d == j)][node[d]] for d in 1:3)
+        for node in _node_indices(e), i in 1:3, j in 1:3
+    ]
+end
 
 ########################################################################
 # Raviart-Thomas implementation
 ########################################################################
 # TODO
+
+########################################################################
+# Hex20 implementation
+########################################################################
+Hex{Serendipity, 1}() = Hex{Lagrange, 1}()
+
+# Exodus numbering: the vertical edges come before the top ones, unlike in edge_vertices
+boundary_dofs(::Hex{Serendipity, 2}) = [
+     1  2  3  1  1  5
+     2  3  4  5  4  6
+     6  7  8  8  3  7
+     5  6  7  4  2  8
+     9 10 11 13 12 17
+    14 15 16 20 11 18
+    17 18 19 16 10 19
+    13 14 15 12  9 20
+]
+function dof_coordinates(::Hex{Serendipity, 2})
+    return [
+        -1.0  1.0  1.0 -1.0 -1.0  1.0  1.0 -1.0  0.0  1.0  0.0 -1.0 -1.0  1.0  1.0 -1.0  0.0  1.0  0.0 -1.0
+        -1.0 -1.0  1.0  1.0 -1.0 -1.0  1.0  1.0 -1.0  0.0  1.0  0.0 -1.0 -1.0  1.0  1.0 -1.0  0.0  1.0  0.0
+        -1.0 -1.0 -1.0 -1.0  1.0  1.0  1.0  1.0 -1.0 -1.0 -1.0 -1.0  0.0  0.0  0.0  0.0  1.0  1.0  1.0  1.0
+    ]
+end
+interior_dofs(::Hex{Serendipity, 2}) = Int[]
+num_cell_dofs(::Hex{Serendipity, 2}) = 20
+num_dofs_on_boundary(::Hex{Serendipity, 2}, ::Int) = 8
+num_interior_dofs(::Hex{Serendipity, 2}) = 0
+
+# With c = X_a the coordinates of node a, N = f_1(ξ_1) f_2(ξ_2) f_3(ξ_3) s(ξ) / 8 where
+#   f_i = 1 + c_i ξ_i, or 1 - ξ_i^2 if c_i = 0
+#   s   = c ⋅ ξ - 2 for the vertices and 2 for the edge midpoints
+# Returns f and its first two derivatives, s and the gradient of s.
+function _hex20_factors(X_a, ξ)
+    c = SVector{3, eltype(ξ)}(X_a[1], X_a[2], X_a[3])
+    x = SVector{3, eltype(ξ)}(ξ[1], ξ[2], ξ[3])
+    mid = iszero.(c)
+    f = ifelse.(mid, 1 .- x.^2, 1 .+ c .* x)
+    df = ifelse.(mid, -2 .* x, c)
+    d2f = ifelse.(mid, -2 .* one.(x), zero.(x))
+    return any(mid) ? (f, df, d2f, 2 * one(x[1]), zero(c)) : (f, df, d2f, dot(c, x) - 2, c)
+end
+
+function shape_function_value(e::Hex{Serendipity, 2}, ξ)
+    return map(eachcol(dof_coordinates(e))) do X_a
+        f, _, _, s, _ = _hex20_factors(X_a, ξ)
+        prod(f) * s / 8
+    end
+end
+
+function shape_function_gradient(e::Hex{Serendipity, 2}, ξ)
+    ∇N = Matrix{typeof(one(eltype(ξ)) / 8)}(undef, 20, 3)
+    for (a, X_a) in enumerate(eachcol(dof_coordinates(e)))
+        f, df, _, s, ds = _hex20_factors(X_a, ξ)
+        for i in 1:3
+            ∇N[a, i] = (prod(Base.setindex(f, df[i], i)) * s + prod(f) * ds[i]) / 8
+        end
+    end
+    return ∇N
+end
+
+function shape_function_hessian(e::Hex{Serendipity, 2}, ξ)
+    ∇∇N = Array{typeof(one(eltype(ξ)) / 8), 3}(undef, 20, 3, 3)
+    for (a, X_a) in enumerate(eachcol(dof_coordinates(e)))
+        f, df, d2f, s, ds = _hex20_factors(X_a, ξ)
+        for i in 1:3, j in 1:3
+            f_i = Base.setindex(f, df[i], i)
+            f_j = Base.setindex(f, df[j], j)
+            f_ij = i == j ? Base.setindex(f, d2f[i], i) : Base.setindex(f_i, df[j], j)
+            ∇∇N[a, i, j] = (prod(f_ij) * s + prod(f_i) * ds[j] + prod(f_j) * ds[i]) / 8
+        end
+    end
+    return ∇∇N
+end

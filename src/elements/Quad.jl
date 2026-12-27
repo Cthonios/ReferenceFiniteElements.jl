@@ -278,3 +278,68 @@ function shape_function_value(::Quad{RaviartThomas, 0}, ξ)
 end
 
 shape_function_divergence(::Quad{RaviartThomas, 0}, ξ) = fill(0.25, 4)
+
+########################################################################
+# Quad8 implementation
+########################################################################
+Quad{Serendipity, 1}() = Quad{Lagrange, 1}()
+
+boundary_dofs(::Quad{Serendipity, 2}) = boundary_dofs(Quad{Lagrange, 2}())
+function dof_coordinates(::Quad{Serendipity, 2})
+    return [
+        -1.0  1.0  1.0  -1.0   0.0  1.0  0.0  -1.0;
+        -1.0 -1.0  1.0   1.0  -1.0  0.0  1.0   0.0
+    ]
+end
+interior_dofs(::Quad{Serendipity, 2}) = Int[]
+num_cell_dofs(::Quad{Serendipity, 2}) = 8
+num_dofs_on_boundary(::Quad{Serendipity, 2}, ::Int) = 3
+num_interior_dofs(::Quad{Serendipity, 2}) = 0
+
+function shape_function_value(::Quad{Serendipity, 2}, ξ)
+    x, y = ξ[1], ξ[2]
+    return [
+        (1 - x) * (1 - y) * (-x - y - 1) / 4,
+        (1 + x) * (1 - y) * ( x - y - 1) / 4,
+        (1 + x) * (1 + y) * ( x + y - 1) / 4,
+        (1 - x) * (1 + y) * (-x + y - 1) / 4,
+        (1 - x^2) * (1 - y) / 2,
+        (1 + x) * (1 - y^2) / 2,
+        (1 - x^2) * (1 + y) / 2,
+        (1 - x) * (1 - y^2) / 2
+    ]
+end
+
+function shape_function_gradient(::Quad{Serendipity, 2}, ξ)
+    x, y = ξ[1], ξ[2]
+    return [
+        (1 - y) * (2 * x + y) / 4   (1 - x) * (x + 2 * y) / 4;
+        (1 - y) * (2 * x - y) / 4   (1 + x) * (2 * y - x) / 4;
+        (1 + y) * (2 * x + y) / 4   (1 + x) * (x + 2 * y) / 4;
+        (1 + y) * (2 * x - y) / 4   (1 - x) * (2 * y - x) / 4;
+        -x * (1 - y)                -(1 - x^2) / 2;
+        (1 - y^2) / 2               -y * (1 + x);
+        -x * (1 + y)                (1 - x^2) / 2;
+        -(1 - y^2) / 2              -y * (1 - x)
+    ]
+end
+
+function shape_function_hessian(::Quad{Serendipity, 2}, ξ)
+    x, y = ξ[1], ξ[2]
+    N_xx = [
+        (1 - y) / 2, (1 - y) / 2, (1 + y) / 2, (1 + y) / 2,
+        y - 1, zero(y), -y - 1, zero(y)
+    ]
+    N_yy = [
+        (1 - x) / 2, (1 + x) / 2, (1 + x) / 2, (1 - x) / 2,
+        zero(x), -x - 1, zero(x), x - 1
+    ]
+    N_xy = [
+        ( 1 - 2 * x - 2 * y) / 4,
+        (-1 - 2 * x + 2 * y) / 4,
+        ( 1 + 2 * x + 2 * y) / 4,
+        (-1 + 2 * x - 2 * y) / 4,
+        x, -y, -x, y
+    ]
+    return reshape(hcat(N_xx, N_xy, N_xy, N_yy), 8, 2, 2)
+end

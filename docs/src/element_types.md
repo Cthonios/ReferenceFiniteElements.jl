@@ -20,6 +20,19 @@ Quad
 Tri
 ```
 
+## Node numbering of `Hex{Lagrange, PD}`
+The order is that of Exodus HEX27 for every degree: vertices, then the nodes inside the
+bottom, vertical and top edges, the interior, and the faces -z, +z, -x, +x, -y, +y. The
+coordinates are given by `dof_coordinates`.
+
+## Serendipity elements
+`Quad{Serendipity, 2}` is the eight node quadrilateral, with the vertices numbered
+first and then the edge midpoints. Its edges are `Edge{Lagrange, 2}`.
+
+`Hex{Serendipity, 2}` is the twenty node hexahedron in the Exodus numbering: vertices,
+then the midpoints of the bottom, vertical and top edges. This is not the order of
+`edge_vertices`. Its faces are `Quad{Serendipity, 2}`.
+
 ## Enriched elements
 `Tri{EnrichedLagrange, 2}` and `Tet{EnrichedLagrange, 2}` carry the degree-2
 Lagrange space enriched with bubbles in a nodal basis; see `EnrichedLagrange`.

@@ -127,12 +127,14 @@ include("elements/Enriched.jl")
         # hex elements
         ref_fe = ReferenceFE(Hex{Lagrange, 1}(), GaussLegendre(2))
         ref_fe = ReferenceFE(Hex{Lagrange, 1}(), GaussLobattoLegendre(2))
+        ref_fe = ReferenceFE(Hex{Serendipity, 2}(), GaussLegendre(2))
 
         # quad elements
         ref_fe = ReferenceFE(Quad{Lagrange, 1}(), GaussLegendre(2))
         ref_fe = ReferenceFE(Quad{Lagrange, 2}(), GaussLegendre(2))
         ref_fe = ReferenceFE(Quad{Lagrange, 1}(), GaussLobattoLegendre(2))
         ref_fe = ReferenceFE(Quad{Lagrange, 2}(), GaussLobattoLegendre(2))
+        ref_fe = ReferenceFE(Quad{Serendipity, 2}(), GaussLegendre(2))
 
         # tet elements
         ref_fe = ReferenceFE(Tet{Lagrange, 1}(), GaussLegendre(2))

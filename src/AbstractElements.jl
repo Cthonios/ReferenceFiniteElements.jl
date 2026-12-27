@@ -166,6 +166,8 @@ $(TYPEDEF)
 """
 abstract type AbstractQuad{PT, PD} <: AbstractFace{PT, PD} end
 boundary_element(::AbstractQuad{PT, PD}, ::Int) where {PT, PD} = Edge{PT, PD}()
+# The edge trace of a serendipity space is the Lagrange space of the same degree.
+boundary_element(::AbstractQuad{Serendipity, PD}, ::Int) where PD = Edge{Lagrange, PD}()
 boundary_normals(::AbstractQuad) = [
   0. 1. 0. -1.;
  -1. 0. 1.  0.;

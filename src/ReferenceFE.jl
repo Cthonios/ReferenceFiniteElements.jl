@@ -289,6 +289,7 @@ end
 _default_interpolants_type(::AbstractElementType{D, Lagrange, PD}) where {D, PD} = StaticH1OrL2Interpolants
 _default_interpolants_type(::AbstractElementType{D, EnrichedLagrange, PD}) where {D, PD} = StaticH1OrL2Interpolants
 _default_interpolants_type(::AbstractElementType{D, RaviartThomas, PD}) where {D, PD} = StaticHdivInterpolants
+_default_interpolants_type(::AbstractElementType{D, Serendipity, PD}) where {D, PD} = StaticH1OrL2Interpolants
 
 struct ReferenceFE{E, Q, BDofs, BNorms, CellInterps, SurfInterps, NEPE}
     element::E
