@@ -51,6 +51,9 @@ struct RaviartThomas <: AbstractPolynomialType
 end
 """
 $(TYPEDEF)
+Functions with nodes only on the vertices and edges. Only implemented at degree 2,
+on `Quad` with eight nodes and on `Hex` with twenty nodes. At degree 1 the
+constructors return the `Lagrange` element, which is the same space.
 """
 struct Serendipity <: AbstractPolynomialType
 end

@@ -31,6 +31,7 @@ end
 function _node_coordinates(el::Hex{Lagrange, 1})
     return Float64.(vertex_coordinates(el))
 end
+_node_coordinates(el::Union{Hex{Lagrange, 2}, Hex{Serendipity, 2}}) = dof_coordinates(el)
 
 function test_surface_jacobian(el, X)
     re = ReferenceFE(el, GaussLegendre(2))
@@ -55,10 +56,11 @@ end
         test_surface_jacobian(el, A * Xref)
     end
     # hexahedron: the reference cube and an affine image (parallelogram faces)
-    el = Hex{Lagrange, 1}()
-    Xref = _node_coordinates(el)
-    test_surface_jacobian(el, Xref)
-    test_surface_jacobian(el, A * Xref)
+    for el in (Hex{Lagrange, 1}(), Hex{Lagrange, 2}(), Hex{Serendipity, 2}())
+        Xref = _node_coordinates(el)
+        test_surface_jacobian(el, Xref)
+        test_surface_jacobian(el, A * Xref)
+    end
 end
 
 # The surface quadrature points of face f must lie on face f as
@@ -70,7 +72,8 @@ end
 @testset "Surface quadrature points lie on their faces" begin
     for el in (Tet{Lagrange, 1}(), Tet{Lagrange, 2}(), Tet{EnrichedLagrange, 2}(),
                Hex{Lagrange, 1}(), Quad{Lagrange, 1}(), Quad{Lagrange, 2}(),
-               Tri{Lagrange, 1}(), Tri{Lagrange, 2}())
+               Tri{Lagrange, 1}(), Tri{Lagrange, 2}(),
+               Quad{Serendipity, 2}(), Hex{Serendipity, 2}(), Hex{Lagrange, 2}())
         re = ReferenceFE(el, GaussLegendre(2))
         for f in 1:num_boundaries(el)
             bd = boundary_dofs(re, f)

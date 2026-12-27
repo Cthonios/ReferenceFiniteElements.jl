@@ -1,8 +1,12 @@
+import KernelAbstractions as KA
+import ReferenceFiniteElements as RFE
 using Adapt
 # using AMDGPU
 using Aqua
 # using CUDA
 using Distributions
+using JLArrays
+using KernelAbstractions
 using LinearAlgebra
 using ReferenceFiniteElements
 using StaticArrays
@@ -206,10 +210,10 @@ function test_topology_interface_edge(interp_type, p, shifted)
   end
 end
 
-function test_topology_interface_quad(interp_type, p)
+function test_topology_interface_quad(interp_type, p; edge_interp_type = interp_type)
   re = Quad{interp_type, p}()
   for n in 1:4
-    @test boundary_element(re, n) == Edge{interp_type, p}()
+    @test boundary_element(re, n) == Edge{edge_interp_type, p}()
   end
   @test boundary_normals(re) ≈ [
      0. 1. 0. -1.;
@@ -590,6 +594,21 @@ end
   end
 end
 
+@testset "Edge shape functions follow dof_coordinates" begin
+  for p in 1:5, shifted in (false, true)
+    el = Edge{Lagrange, p}(; shifted = shifted)
+    N(ξ) = ReferenceFiniteElements.shape_function_value(el, ξ)
+    ∇N(ξ) = ReferenceFiniteElements.shape_function_gradient(el, ξ)
+    @test reduce(hcat, N.(vec(dof_coordinates(el)))) ≈ I atol = 1e-12
+    h = 1e-5
+    for ξ in (0.2, 0.7)
+      @test vec(∇N(ξ)) ≈ (N(ξ + h) - N(ξ - h)) / 2h atol = 1e-7
+      ∇∇N = ReferenceFiniteElements.shape_function_hessian(el, ξ)
+      @test vec(∇∇N) ≈ vec(∇N(ξ + h) - ∇N(ξ - h)) / 2h atol = 1e-6
+    end
+  end
+end
+
 # ReferenceFE tests
 
 # TODO add Vertex tests
@@ -655,7 +674,7 @@ for type in types
       test_ref_fe(Tri, Lagrange, p, q_rule; interpolants_type = type)
     end
 
-    for p in 1:1
+    for p in 1:3
       if p == 0
         q_degree = 1
       else
@@ -698,6 +717,9 @@ include("TestEnriched.jl")
 include("TestSurfaceJacobian.jl")
 include("TestHdiv.jl")
 include("TestL2.jl")
+include("TestSerendipity.jl")
+include("TestHex.jl")
+include("TestJLArrays.jl")
 
 @testset "Face dofs follow face_vertices" begin
   for el in (Tet{Lagrange, 1}(), Tet{Lagrange, 2}(), Tet{EnrichedLagrange, 2}())
