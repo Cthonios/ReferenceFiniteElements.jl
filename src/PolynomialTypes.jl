@@ -25,7 +25,9 @@ struct Lagrange <: AbstractPolynomialType
 end
 """
 $(TYPEDEF)
-Planned
+H(curl) conforming vector valued functions. Only the lowest order is implemented,
+on `Tri` and `Quad`. The dof of an edge is the circulation along that edge in the
+direction of `edge_vertices`, i.e. counterclockwise around the element.
 """
 struct NedelecFirstKind <: AbstractPolynomialType
 end

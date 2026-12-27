@@ -716,6 +716,7 @@ end
 include("TestEnriched.jl")
 include("TestSurfaceJacobian.jl")
 include("TestHdiv.jl")
+include("TestHcurl.jl")
 include("TestL2.jl")
 include("TestSerendipity.jl")
 include("TestHex.jl")
