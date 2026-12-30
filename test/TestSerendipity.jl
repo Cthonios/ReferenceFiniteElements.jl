@@ -2,14 +2,14 @@ serendipity_monomials(x) = [1., x[1], x[2], x[1]^2, x[1] * x[2], x[2]^2, x[1]^2 
 
 function test_serendipity_dof_interface(el)
   re = ReferenceFE(el, GaussLegendre(3))
-  @test re.cell_interps isa Vector{<:StaticH1OrL2Interpolants}
+  @test re.cell_interps isa H1OrL2Interpolants
   @test polynomial_type(el) == Serendipity
   @test polynomial_degree(el) == 2
   @test num_cell_dofs(el) == num_cell_dofs(re) == 8
   @test num_interior_dofs(el) == 0
   @test interior_dofs(el) == Int[]
   @test boundary_dofs(el) == [1 2 3 4; 2 3 4 1; 5 6 7 8]
-  @test boundary_dofs(re) == [SVector{3, Int}(c) for c in eachcol(boundary_dofs(el))]
+  @test boundary_dofs(re) == boundary_dofs(el)
   @test all(f -> num_dofs_on_boundary(el, f) == 3, 1:4)
 
   Xs = dof_coordinates(el)
@@ -57,7 +57,7 @@ function test_serendipity_edge_trace(el)
 end
 
 function test_serendipity_mapped(el)
-  re = ReferenceFE(el, GaussLegendre(3))
+  re = TypedReferenceFE(el, GaussLegendre(3))
   A = SMatrix{2, 2, Float64, 4}(1.3, 0.1, 0.2, 0.9)
   X = A * SMatrix{2, 8, Float64, 16}(dof_coordinates(el))
 
@@ -114,7 +114,7 @@ end
   test_serendipity_mapped(el)
   test_serendipity_stiffness_rank(el)
   test_l2_element(el)
-  for type in (StaticH1OrL2Interpolants, StaticH1OrL2InterpolantsWithHessians)
+  for type in (H1OrL2Interpolants, H1OrL2InterpolantsWithHessians)
     for q_rule in (GaussLegendre(2), GaussLegendre(3), GaussLobattoLegendre(2), GaussLobattoLegendre(3))
       test_ref_fe(Quad, Serendipity, 2, q_rule; interpolants_type = type)
     end
@@ -130,13 +130,13 @@ hex20_monomials(x) = [
 
 function test_hex20_dof_interface(el)
   re = ReferenceFE(el, GaussLegendre(3))
-  @test re.cell_interps isa Vector{<:StaticH1OrL2Interpolants}
+  @test re.cell_interps isa H1OrL2Interpolants
   @test num_cell_dofs(el) == num_cell_dofs(re) == 20
   @test num_interior_dofs(el) == 0
   @test interior_dofs(el) == Int[]
   @test all(f -> num_dofs_on_boundary(el, f) == 8, 1:6)
   # side node table of HEX20 in the Exodus manual
-  @test boundary_dofs(re) == [
+  @test collect(eachcol(boundary_dofs(re))) == [
     [1, 2, 6, 5, 9, 14, 17, 13], [2, 3, 7, 6, 10, 15, 18, 14],
     [3, 4, 8, 7, 11, 16, 19, 15], [1, 5, 8, 4, 13, 20, 16, 12],
     [1, 4, 3, 2, 12, 11, 10, 9], [5, 6, 7, 8, 17, 18, 19, 20]
@@ -184,7 +184,7 @@ function test_hex20_face_trace(el)
 end
 
 function test_hex20_mapped(el)
-  re = ReferenceFE(el, GaussLegendre(3))
+  re = TypedReferenceFE(el, GaussLegendre(3))
   A = SMatrix{3, 3, Float64, 9}(1.3, 0.1, -0.2, 0.2, 0.9, 0.5, -0.4, 0.3, 1.7)
   X = A * SMatrix{3, 20, Float64, 60}(dof_coordinates(el))
 
@@ -238,7 +238,7 @@ end
   test_hex20_face_trace(el)
   test_hex20_mapped(el)
   test_hex20_stiffness_rank(el)
-  for type in (StaticH1OrL2Interpolants, StaticH1OrL2InterpolantsWithHessians)
+  for type in (H1OrL2Interpolants, H1OrL2InterpolantsWithHessians)
     for q_rule in (GaussLegendre(2), GaussLegendre(3), GaussLobattoLegendre(2), GaussLobattoLegendre(3))
       test_ref_fe(Hex, Serendipity, 2, q_rule; interpolants_type = type)
     end
@@ -249,6 +249,6 @@ end
   for type in (Quad, Hex)
     el = type{Serendipity, 1}()
     @test el === type{Lagrange, 1}()
-    @test ReferenceFE(el, GaussLegendre(2)) isa ReferenceFE{type{Lagrange, 1}}
+    @test ReferenceFE(el, GaussLegendre(2)) isa ReferenceFE
   end
 end

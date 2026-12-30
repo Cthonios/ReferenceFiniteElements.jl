@@ -61,7 +61,9 @@ Serendipity
 element through that edge or face.
 ```@docs
 geometry_element
-StaticHdivInterpolants
+HdivInterpolants
+CellHdivInterpolants
+SurfaceHdivInterpolants
 MappedHdivInterpolants
 MappedHdivSurfaceInterpolants
 ```
@@ -70,18 +72,21 @@ MappedHdivSurfaceInterpolants
 `Quad{NedelecFirstKind, 0}` and `Tri{NedelecFirstKind, 0}` have one dof per edge, the
 circulation along that edge counterclockwise around the element.
 ```@docs
-StaticHcurlInterpolants
+HcurlInterpolants
+CellHcurlInterpolants
+SurfaceHcurlInterpolants
 MappedHcurlInterpolants
 MappedHcurlSurfaceInterpolants
 ```
 
 # L2 elements
-Pass `StaticL2Interpolants` to `ReferenceFE` for the shape functions of a discontinuous
+Pass `L2Interpolants` to `ReferenceFE` for the shape functions of a discontinuous
 space of any degree, including `0`, on elements with straight sides.
 ```@docs
 linear_element
-StaticL2Interpolants
-MappedH1OrL2Interpolants(::StaticL2Interpolants, ::Any)
+L2Interpolants
+CellL2Interpolants
+SurfaceL2Interpolants
 ```
 
 # Quadrature types

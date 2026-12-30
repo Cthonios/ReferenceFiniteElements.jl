@@ -57,7 +57,7 @@ end
   el = Hex{Lagrange, 2}()
   re = ReferenceFE(el, GaussLegendre(3))
   # node list of each side from ex_get_side_set_node_list in the Exodus library
-  @test boundary_dofs(re) == [
+  @test collect(eachcol(boundary_dofs(re))) == [
     [1, 2, 6, 5, 9, 14, 17, 13, 26], [2, 3, 7, 6, 10, 15, 18, 14, 25],
     [3, 4, 8, 7, 11, 16, 19, 15, 27], [1, 5, 8, 4, 13, 20, 16, 12, 24],
     [1, 4, 3, 2, 12, 11, 10, 9, 22], [5, 6, 7, 8, 17, 18, 19, 20, 23]

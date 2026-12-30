@@ -24,18 +24,40 @@ export Tri
 export Vertex
 
 # interpolants
-# export H1OrL2Interpolants
+export CellH1OrL2Interpolants
+export CellH1OrL2InterpolantsWithHessians
+export CellHcurlInterpolants
+export CellHdivInterpolants
+export CellL2Interpolants
+export H1OrL2Interpolants
+export H1OrL2InterpolantsWithHessians
+export HcurlInterpolants
+export HdivInterpolants
+export L2Interpolants
 export MappedH1OrL2Interpolants
 export MappedH1OrL2SurfaceInterpolants
 export MappedHcurlInterpolants
 export MappedHcurlSurfaceInterpolants
 export MappedHdivInterpolants
 export MappedHdivSurfaceInterpolants
-export StaticH1OrL2Interpolants
-export StaticH1OrL2InterpolantsWithHessians
-export StaticHcurlInterpolants
-export StaticHdivInterpolants
-export StaticL2Interpolants
+export PointInterpolants
+export SurfaceH1OrL2Interpolants
+export SurfaceH1OrL2InterpolantsWithHessians
+export SurfaceHcurlInterpolants
+export SurfaceHdivInterpolants
+export SurfaceL2Interpolants
+export cell_interpolants
+export map_interpolants
+export surface_interpolants
+
+# interpolation of fields
+export element_coordinates
+export element_field
+export interpolate_field_curls
+export interpolate_field_divergences
+export interpolate_field_gradients
+export interpolate_field_values
+export interpolate_field_values_and_gradients
 
 # polynomial types
 export EnrichedLagrange
@@ -51,9 +73,12 @@ export GaussLegendre
 export GaussLobattoLegendre
 
 # reference fe
+export AbstractReferenceFE
 export ReferenceFE
+export TypedReferenceFE
 export cell_quadrature_point
 export cell_quadrature_weight
+export cell_reference_fe
 export cell_shape_function_curl
 export cell_shape_function_divergence
 export cell_shape_function_gradient
@@ -68,6 +93,7 @@ export surface_shape_function_divergence
 export surface_shape_function_gradient
 export surface_shape_function_hessian
 export surface_shape_function_value
+export with_typed_reference_fe
 
 # topology interface
 export boundary_element
@@ -96,7 +122,10 @@ using StaticArrays
 include("PolynomialTypes.jl")
 include("AbstractElements.jl")
 include("QuadratureRules.jl")
+include("Interpolants.jl")
 include("ReferenceFE.jl")
+include("MappedInterpolants.jl")
+include("Interpolation.jl")
 
 # 0-d elements
 include("elements/Vertex.jl")

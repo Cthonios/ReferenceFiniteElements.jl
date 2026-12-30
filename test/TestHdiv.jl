@@ -15,12 +15,12 @@ function hdiv_affine_coords(el::Union{Quad, Hex})
 end
 
 function test_hdiv_element(el)
-  re = ReferenceFE(el, GaussLegendre(3))
+  re = TypedReferenceFE(el, GaussLegendre(3))
   ND, NB = dimension(el), num_boundaries(el)
   X = hdiv_test_coords(el)
   orientations = SVector{NB, Int}(ntuple(i -> isodd(i) ? 1 : -1, NB))
 
-  @test boundary_dofs(re) == [SVector{1, Int}(f) for f in 1:NB]
+  @test boundary_dofs(re) == reshape(1:NB, 1, NB)
   @test num_cell_dofs(re) == NB
   @test interior_dofs(re) == Int[]
   @test size(dof_coordinates(re)) == (ND, NB)
@@ -44,7 +44,7 @@ function test_hdiv_element(el)
   volume = 0.
   for q in 1:num_cell_quadrature_points(re)
     interps = @inferred MappedHdivInterpolants(re, X, q)
-    signed = @inferred MappedHdivInterpolants(re.cell_interps[q], X, orientations)
+    signed = @inferred MappedHdivInterpolants(cell_interpolants(re, q), X, orientations)
     div_integral += interps.JxW * interps.divN_X
     volume += interps.JxW
     @test signed.N ≈ orientations .* interps.N

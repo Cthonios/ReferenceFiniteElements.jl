@@ -360,8 +360,9 @@ end
 ########################################################################
 function cell_quadrature_points_and_weights(e::AbstractHex, q_rule::GaussLobattoLegendre)
     ξs, ws = cell_quadrature_points_and_weights(boundary_element(boundary_element(e, 0), 0), q_rule)
-    ξ_return = Matrix{eltype(ξs)}(undef, 3, length(ξs) * length(ξs) * length(ξs) * length(ξs))
-    w_return = Vector{eltype(ξs)}(undef, length(ξs) * length(ξs) * length(ξs) * length(ξs))
+    n = length(ws)
+    ξ_return = Matrix{eltype(ξs)}(undef, 3, n * n * n)
+    w_return = Vector{eltype(ξs)}(undef, n * n * n)
     for (q, ξ) in enumerate(Base.Iterators.product(ξs, ξs, ξs))
         ξ_return[1, q] = ξ[1]
         ξ_return[2, q] = ξ[2]
