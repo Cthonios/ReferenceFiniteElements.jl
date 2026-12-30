@@ -47,213 +47,92 @@ function shape_function_hessian(::Tri{Lagrange, 0}, _)
     return zeros(1, 2, 2)
 end
 
-function shape_function_value(::Tri{Lagrange, PD}, ξ) where PD
+function shape_function_value(::Tri{Lagrange, 2}, ξ)
     λ1 = 1 - ξ[1] - ξ[2]
     λ2 = ξ[1]
     λ3 = ξ[2]
+    return [
+        λ1 * (2 * λ1 - 1),
+        λ2 * (2 * λ2 - 1),
+        λ3 * (2 * λ3 - 1),
+        4 * λ1 * λ2,
+        4 * λ2 * λ3,
+        4 * λ3 * λ1
+    ]
+end
 
-    N = Vector{eltype(ξ)}(undef, (PD+1)*(PD+2)÷2)
-    offset = 0
+function shape_function_gradient(::Tri{Lagrange, 2}, ξ)
+    λ1 = 1 - ξ[1] - ξ[2]
+    λ2 = ξ[1]
+    λ3 = ξ[2]
+    z = zero(λ1)
+    return [
+        1 - 4 * λ1      1 - 4 * λ1;
+        4 * λ2 - 1      z;
+        z               4 * λ3 - 1;
+        4 * (λ1 - λ2)   -4 * λ2;
+        4 * λ3          4 * λ2;
+        -4 * λ3         4 * (λ1 - λ3)
+    ]
+end
 
-    # -------------------------
-    # vertices
-    # -------------------------
-    offset += 1; N[offset] = λ1^PD
-    offset += 1; N[offset] = λ2^PD
-    offset += 1; N[offset] = λ3^PD
+function shape_function_hessian(::Tri{Lagrange, 2}, ξ)
+    H = zeros(eltype(ξ), 6, 2, 2)
+    H[:, 1, 1] = [4, 4, 0, -8, 0, 0]
+    H[:, 2, 2] = [4, 0, 4, 0, 0, -8]
+    H[:, 1, 2] = H[:, 2, 1] = [4, 0, 0, -4, 4, -4]
+    return H
+end
 
-    # -------------------------
-    # edges
-    # -------------------------
-    # edge 1–2 (λ3 = 0)
-    for i in 1:PD - 1
-        offset += 1
-        N[offset] =
-            binomial(PD, i) * λ1^(PD - i) * λ2^i
+# Multiples (i, j, k) of 1 / PD of the barycentric coordinates of each node: the
+# vertices, then the edges 1-2, 2-3 and 3-1, then the interior
+function _barycentric_indices(::Tri{Lagrange, PD}) where PD
+    indices = NTuple{3, Int}[(PD, 0, 0), (0, PD, 0), (0, 0, PD)]
+    append!(indices, [(PD - i, i, 0) for i in 1:PD - 1])
+    append!(indices, [(0, PD - i, i) for i in 1:PD - 1])
+    append!(indices, [(i, 0, PD - i) for i in 1:PD - 1])
+    append!(indices, [(i, j, PD - i - j) for i in 1:PD - 2 for j in 1:PD - 1 - i])
+    return indices
+end
+
+# Value and first two derivatives of the polynomial of degree n in λ that is one
+# at λ = n / PD and zero at 0, 1 / PD, ..., (n - 1) / PD
+function _lagrange_factor(PD::Int, n::Int, λ)
+    v, dv, d2v = one(λ), zero(λ), zero(λ)
+    for m in 0:n - 1
+        f, df = (PD * λ - m) / (n - m), PD / (n - m)
+        v, dv, d2v = v * f, dv * f + v * df, d2v * f + 2 * dv * df
     end
+    return v, dv, d2v
+end
 
-    # edge 2–3 (λ1 = 0)
-    for i in 1:PD - 1
-        offset += 1
-        N[offset] =
-            binomial(PD, i) * λ2^(PD - i) * λ3^i
-    end
+# The shape function of the node (i, j, k) is A(λ1) * B(λ2) * C(λ3), the product of
+# the factors for i, j and k
+function _lagrange_factors(e::Tri{Lagrange, PD}, ξ) where PD
+    λs = (1 - ξ[1] - ξ[2], ξ[1], ξ[2])
+    return map(ns -> map((n, λ) -> _lagrange_factor(PD, n, λ), ns, λs), _barycentric_indices(e))
+end
 
-    # edge 3–1 (λ2 = 0)
-    for i in 1:PD - 1
-        offset += 1
-        N[offset] =
-            binomial(PD, i) * λ3^(PD - i) * λ1^i
-    end
-
-    # -------------------------
-    # interior
-    # -------------------------
-    for i in 1:PD - 2, j in 1:PD - 1 - i
-        k = PD - i - j
-        offset += 1
-        N[offset] =
-            binomial(PD, i) *
-            binomial(PD - i, j) *
-            λ1^i * λ2^j * λ3^k
-    end
-
-    return N
+function shape_function_value(e::Tri{Lagrange, PD}, ξ) where PD
+    return map(((A, B, C),) -> A[1] * B[1] * C[1], _lagrange_factors(e, ξ))
 end
 
 function shape_function_gradient(e::Tri{Lagrange, PD}, ξ) where PD
-    λ1 = 1 - ξ[1] - ξ[2]
-    λ2 = ξ[1]
-    λ3 = ξ[2]
-
-    gλ1 = SVector(-1.0, -1.0)
-    gλ2 = SVector(1.0,  0.0)
-    gλ3 = SVector(0.0,  1.0)
-
-    ndofs = num_cell_dofs(e)
-    dN = Matrix{eltype(ξ)}(undef, ndofs, 2)
-    offset = 0
-
-    # -------------------------
-    # vertices
-    # -------------------------
-    offset += 1
-    dN[offset, :] = PD * λ1^(PD - 1) * gλ1
-
-    offset += 1
-    dN[offset, :] = PD * λ2^(PD - 1) * gλ2
-
-    offset += 1
-    dN[offset, :] = PD * λ3^(PD - 1) * gλ3
-
-    # -------------------------
-    # edges
-    # -------------------------
-    # edge 1–2 (λ3 = 0)
-    for i in 1:PD - 1
-        offset += 1
-        C = binomial(PD, i)
-        dN[offset, :] =
-            C * (
-                (PD - i) * λ1^(PD - i - 1) * λ2^i       * gλ1 +
-                i        * λ1^(PD - i)     * λ2^(i - 1) * gλ2
-            )
+    dN = Matrix{eltype(ξ)}(undef, num_cell_dofs(e), 2)
+    for (n, ((A, dA), (B, dB), (C, dC))) in enumerate(_lagrange_factors(e, ξ))
+        dN[n, 1] = A * dB * C - dA * B * C
+        dN[n, 2] = A * B * dC - dA * B * C
     end
-
-    # edge 2–3 (λ1 = 0)
-    for i in 1:PD - 1
-        offset += 1
-        C = binomial(PD, i)
-        dN[offset, :] =
-            C * (
-                (PD - i) * λ2^(PD - i - 1) * λ3^i       * gλ2 +
-                i        * λ2^(PD - i)     * λ3^(i - 1) * gλ3
-            )
-    end
-
-    # edge 3–1 (λ2 = 0)
-    for i in 1:PD - 1
-        offset += 1
-        C = binomial(PD, i)
-        dN[offset, :] =
-            C * (
-                (PD - i) * λ3^(PD - i - 1) * λ1^i       * gλ3 +
-                i        * λ3^(PD - i)     * λ1^(i - 1) * gλ1
-            )
-    end
-
-    # -------------------------
-    # interior
-    # -------------------------
-    for i in 1:PD - 2, j in 1:PD - 1 - i
-        k = PD - i - j
-        offset += 1
-
-        C = binomial(PD, i) * binomial(PD - i, j)
-
-        dN[offset, :] =
-            C * (
-                i * λ1^(i - 1) * λ2^j       * λ3^k       * gλ1 +
-                j * λ1^i       * λ2^(j - 1) * λ3^k       * gλ2 +
-                k * λ1^i       * λ2^j       * λ3^(k - 1) * gλ3
-            )
-    end
-
     return dN
 end
 
 function shape_function_hessian(e::Tri{Lagrange, PD}, ξ) where PD
-    T = eltype(ξ)
-
-    λ1 = one(T) - ξ[1] - ξ[2]
-    λ2 = ξ[1]
-    λ3 = ξ[2]
-
-    gλ1 = SVector(-one(T), -one(T))
-    gλ2 = SVector(one(T), zero(T))
-    gλ3 = SVector(zero(T), one(T))
-
-    ndofs = num_cell_dofs(e)
-    H = Array{T}(undef, ndofs, 2, 2)
-
-    @inline pow0(λ, p) = p == 0 ? one(T) : p > 0 ? λ^p : zero(T)
-
-    @inline sym(a, b) = SMatrix{2,2}(
-        a[1] * b[1], a[1] * b[2],
-        a[2] * b[1], a[2] * b[2]
-    )
-
-    # Exponents (i, j, k) of λ1^i λ2^j λ3^k in the order of
-    # shape_function_value: vertices, then the edges 1-2, 2-3, 3-1, then the
-    # interior.  An enumeration in any other order permutes the rows.
-    exponents = Tuple{Int, Int, Int}[(PD, 0, 0), (0, PD, 0), (0, 0, PD)]
-    for i in 1:PD - 1; push!(exponents, (PD - i, i, 0)); end
-    for i in 1:PD - 1; push!(exponents, (0, PD - i, i)); end
-    for i in 1:PD - 1; push!(exponents, (i, 0, PD - i)); end
-    for i in 1:PD - 2, j in 1:PD - 1 - i
-        push!(exponents, (i, j, PD - i - j))
+    H = Array{eltype(ξ)}(undef, num_cell_dofs(e), 2, 2)
+    for (n, ((A, dA, d2A), (B, dB, d2B), (C, dC, d2C))) in enumerate(_lagrange_factors(e, ξ))
+        H[n, 1, 1] = d2A * B * C - 2 * dA * dB * C + A * d2B * C
+        H[n, 2, 2] = d2A * B * C - 2 * dA * B * dC + A * B * d2C
+        H[n, 1, 2] = H[n, 2, 1] = d2A * B * C - dA * dB * C - dA * B * dC + A * dB * dC
     end
-
-    offset = 0
-    for (i, j, k) in exponents
-        offset += 1
-        H[offset, :, :] .= zero(T)
-
-        C = binomial(PD, i) * binomial(PD - i, j)
-
-        if i ≥ 2
-            H[offset, :, :] .+=
-                C * i * (i - 1) *
-                pow0(λ1, i - 2) * pow0(λ2, j) * pow0(λ3, k) * sym(gλ1, gλ1)
-        end
-        if j ≥ 2
-            H[offset, :, :] .+=
-                C * j * (j - 1) *
-                pow0(λ1, i) * pow0(λ2, j - 2) * pow0(λ3, k) * sym(gλ2, gλ2)
-        end
-        if k ≥ 2
-            H[offset, :, :] .+=
-                C * k * (k - 1) *
-                pow0(λ1, i) * pow0(λ2, j) * pow0(λ3, k - 2) * sym(gλ3, gλ3)
-        end
-
-        if i ≥ 1 && j ≥ 1
-            H[offset, :, :] .+=
-                C * i * j *
-                pow0(λ1, i - 1) * pow0(λ2, j - 1) * pow0(λ3, k) * (sym(gλ1, gλ2) + sym(gλ2, gλ1))
-        end
-        if i ≥ 1 && k ≥ 1
-            H[offset, :, :] .+=
-                C * i * k *
-                pow0(λ1, i-1) * pow0(λ2, j) * pow0(λ3, k - 1) * (sym(gλ1, gλ3) + sym(gλ3, gλ1))
-        end
-        if j ≥ 1 && k ≥ 1
-            H[offset, :, :] .+=
-                C * j * k *
-                pow0(λ1, i) * pow0(λ2, j - 1) * pow0(λ3, k - 1) * (sym(gλ2, gλ3) + sym(gλ3, gλ2))
-        end
-    end
-
     return H
 end
 
