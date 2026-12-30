@@ -189,7 +189,7 @@ num_interior_dofs(::Hex{RaviartThomas, 0}) = 0
 
 # in the order of face_vertices, each function has a unit flux out of its own face
 function shape_function_value(::Hex{RaviartThomas, 0}, ξ)
-    return [
+    return @SMatrix [
         0.0                 (ξ[2] - 1.0) / 8.0  0.0;
         (ξ[1] + 1.0) / 8.0  0.0                 0.0;
         0.0                 (ξ[2] + 1.0) / 8.0  0.0;

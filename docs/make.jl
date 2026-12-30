@@ -25,6 +25,7 @@ makedocs(;
         "Extensions"     => "extensions.md",
         "Abstract Types" => "abstract_types.md",
         "Storage Types"  => "storage_types.md",
+        "Interpolation"  => "interpolation.md",
         "Element Types"  => "element_types.md",
         "Developer"      => "developer.md",
         "Index"          => "index.md"

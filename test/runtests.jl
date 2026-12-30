@@ -169,6 +169,13 @@ function test_kronecker_delta_property(re::ReferenceFE)
   # index based on the edges, since non-edge dofs will be zero 
 end
 
+# shape functions of el at a single point
+function _interpolants_at(type, el, ξ)
+  interps = type(el, reshape(Vector{Float64}(ξ), :, 1), ones(1))
+  sizes = dimension(el), num_cell_dofs(el), num_cell_dofs(geometry_element(el))
+  return PointInterpolants{sizes...}(interps, 1)
+end
+
 function test_topology_interface_vertex()
   re = Vertex()
   @test boundary_element(re, 0) === nothing
@@ -511,7 +518,7 @@ function test_ref_fe(
   el_type, interp_type, p, q_rule; 
   nodal_locations = ReferenceFiniteElements.EQUALLY_SPACED,
   shifted = false, 
-  interpolants_type = StaticH1OrL2Interpolants
+  interpolants_type = H1OrL2Interpolants
 )
   if el_type == Edge
     el = el_type{interp_type, p}(; 
@@ -537,7 +544,7 @@ function test_ref_fe(
     test_partition_of_unity_on_values(re)
     test_partition_of_unity_on_gradients(re)
 
-    if interpolants_type <: StaticH1OrL2InterpolantsWithHessians
+    if interpolants_type <: H1OrL2InterpolantsWithHessians
       test_partition_of_unity_on_hessians(re)
     end
     # test_kronecker_delta_property(re)
@@ -612,8 +619,8 @@ end
 # ReferenceFE tests
 
 # TODO add Vertex tests
-# types = [StaticH1OrL2Interpolants, SH1OrL2Interpolants]
-types = [StaticH1OrL2Interpolants, StaticH1OrL2InterpolantsWithHessians]
+# types = [H1OrL2Interpolants, SH1OrL2Interpolants]
+types = [H1OrL2Interpolants, H1OrL2InterpolantsWithHessians]
 q_types = [GaussLegendre, GaussLobattoLegendre]
 max_degrees = [3, 5]
 for type in types
@@ -721,6 +728,7 @@ include("TestL2.jl")
 include("TestSerendipity.jl")
 include("TestHex.jl")
 include("TestJLArrays.jl")
+include("TestInterpolation.jl")
 
 @testset "Face dofs follow face_vertices" begin
   for el in (Tet{Lagrange, 1}(), Tet{Lagrange, 2}(), Tet{EnrichedLagrange, 2}())
@@ -736,7 +744,7 @@ end
   test_enriched_tri()
   test_enriched_tet()
   test_topology_interface_tet(EnrichedLagrange, 2)
-  for type in (StaticH1OrL2Interpolants, StaticH1OrL2InterpolantsWithHessians)
+  for type in (H1OrL2Interpolants, H1OrL2InterpolantsWithHessians)
     test_ref_fe(Tri, EnrichedLagrange, 2, GaussLegendre(3); interpolants_type = type)
     test_ref_fe(Tet, EnrichedLagrange, 2, GaussLegendre(5); interpolants_type = type)
     test_ref_fe(Tet, EnrichedLagrange, 2, GaussLegendre(6); interpolants_type = type)

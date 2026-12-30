@@ -28,15 +28,6 @@ end
   end
 end
 
-@kernel function _cell_kernel!(JxW, X_q, N, dN, @Const(interps), X)
-  q = @index(Global)
-  mapped = MappedH1OrL2Interpolants(interps[q], X)
-  JxW[q] = mapped.JxW
-  _store!(X_q, mapped.X_q, q)
-  _store!(N, mapped.N, q)
-  _store!(dN, mapped.∇N_X, q)
-end
-
 @kernel function _cell_ref_fe_kernel!(JxW, X_q, N, dN, re, X)
   q = @index(Global)
   mapped = MappedH1OrL2Interpolants(re, X, q)
@@ -99,6 +90,15 @@ end
   _store!(t, mapped.t, I)
 end
 
+@kernel function _interpolation_kernel!(JxW, u, du, re, X, U, conns)
+  q = @index(Global)
+  x_el = element_coordinates(re, X, conns, 1)
+  JxW[q] = map_interpolants(re, x_el, q).JxW
+  u_q, ∇u_q = interpolate_field_values_and_gradients(re, X, U, conns, 1, q, Val(2))
+  _store!(u, u_q, q)
+  _store!(du, ∇u_q, q)
+end
+
 # runs the kernel on n work items with outputs of the given numbers of rows
 function _run_kernel(ArrayType, kernel, n, rows, args...)
   JxW = ArrayType(zeros(n))
@@ -113,11 +113,17 @@ _columns(f, items) = reduce(hcat, map(x -> vec(collect(f(x))), items))
 
 function _adapted(ArrayType, re)
   re_dev = adapt(ArrayType, re)
-  @test re_dev.cell_interps isa ArrayType
-  @test re_dev.surf_interps isa ArrayType
+  for interps in (:cell_interps, :surf_interps)
+    host, dev = getfield(re, interps), getfield(re_dev, interps)
+    for name in fieldnames(typeof(host))
+      @test getfield(host, name) isa Array{Float64}
+      @test getfield(dev, name) isa ArrayType{Float64}
+      @test Array(getfield(dev, name)) == getfield(host, name)
+    end
+  end
+  @test re_dev.boundary_normals isa ArrayType
   @test re_dev.boundary_dofs isa ArrayType
   @test element(re_dev) == element(re)
-  @test Array(re_dev.cell_interps) == re.cell_interps
   return re_dev
 end
 
@@ -127,17 +133,31 @@ function test_cell_kernels(ArrayType, re, nodes, volume)
   ND, NN, NQ = dimension(re), num_cell_dofs(re), num_cell_quadrature_points(re)
   host = [MappedH1OrL2Interpolants(re, X, q) for q in 1:NQ]
   rows = (ND, NN, NN * ND)
-  for (kernel, arg) in ((_cell_kernel!, re_dev.cell_interps), (_cell_ref_fe_kernel!, re_dev))
-    # only the ReferenceFE method exists for elements with hessians
-    kernel === _cell_kernel! && eltype(re.cell_interps) <: StaticH1OrL2InterpolantsWithHessians && continue
-    JxW, (X_q, N, dN) = _run_kernel(ArrayType, kernel, NQ, rows, arg, X)
-    @test JxW ≈ map(m -> m.JxW, host)
-    @test sum(JxW) ≈ volume * detA
-    @test X_q ≈ _columns(m -> m.X_q, host)
-    @test N ≈ _columns(m -> m.N, host)
-    @test dN ≈ _columns(m -> m.∇N_X, host)
-  end
+  JxW, (X_q, N, dN) = _run_kernel(ArrayType, _cell_ref_fe_kernel!, NQ, rows, re_dev, X)
+  @test JxW ≈ map(m -> m.JxW, host)
+  @test sum(JxW) ≈ volume * detA
+  @test X_q ≈ _columns(m -> m.X_q, host)
+  @test N ≈ _columns(m -> m.N, host)
+  @test dN ≈ _columns(m -> m.∇N_X, host)
   return re_dev
+end
+
+# all inputs are plain device arrays, with an element of a larger mesh in reverse order
+function test_interpolation_kernel(ArrayType, re, re_dev, nodes)
+  X, _ = _physical_nodes(nodes)
+  ND, NN, NQ = dimension(re), num_cell_dofs(re), num_cell_quadrature_points(re)
+  X_mesh = hcat(zeros(ND, 3), reverse(Matrix(X); dims = 2))
+  conns = reshape(collect(NN + 3:-1:4), NN, 1)
+  a = [1.; -2.]
+  B = [0.3 * i - 0.2 * j for i in 1:2, j in 1:ND]
+  U = a .+ B * X_mesh
+  JxW, (u, du) = _run_kernel(
+    ArrayType, _interpolation_kernel!, NQ, (2, 2 * ND), re_dev, map(ArrayType, (X_mesh, U, conns))...
+  )
+  host = [map_interpolants(re, X, q) for q in 1:NQ]
+  @test JxW ≈ map(m -> m.JxW, host)
+  @test u ≈ _columns(m -> a + B * m.X_q, host)
+  @test du ≈ _columns(_ -> B, host)
 end
 
 function test_surface_kernel(ArrayType, re, re_dev, nodes)
@@ -154,7 +174,7 @@ function test_surface_kernel(ArrayType, re, re_dev, nodes)
 end
 
 function test_hessian_kernel(ArrayType, el, nodes)
-  re = ReferenceFE(el, GaussLegendre(2), StaticH1OrL2InterpolantsWithHessians)
+  re = TypedReferenceFE(el, GaussLegendre(2), H1OrL2InterpolantsWithHessians)
   re_dev = test_cell_kernels(ArrayType, re, nodes, q_weight_sum(el))
   NQ = num_cell_quadrature_points(re)
   H = ArrayType(fill(NaN, num_cell_dofs(re) * dimension(re)^2, NQ))
@@ -164,7 +184,7 @@ function test_hessian_kernel(ArrayType, el, nodes)
 end
 
 function test_hdiv_kernels(ArrayType, el)
-  re = ReferenceFE(el, GaussLegendre(2))
+  re = TypedReferenceFE(el, GaussLegendre(2))
   re_dev = _adapted(ArrayType, re)
   X, detA = _physical_nodes(_vertex_nodes(el))
   ND, NN, NQ = dimension(re), num_cell_dofs(re), num_cell_quadrature_points(re)
@@ -186,7 +206,7 @@ function test_hdiv_kernels(ArrayType, el)
 end
 
 function test_hcurl_kernels(ArrayType, el)
-  re = ReferenceFE(el, GaussLegendre(2))
+  re = TypedReferenceFE(el, GaussLegendre(2))
   re_dev = _adapted(ArrayType, re)
   X, _ = _physical_nodes(_vertex_nodes(el))
   NN, NQ = num_cell_dofs(re), num_cell_quadrature_points(re)
@@ -227,8 +247,13 @@ JLArrays.allowscalar(false)
 
 @testset "JLArrays - H1 - $el" for el in H1_ELEMENTS
   nodes = _nodes_matrix(el)
-  re = ReferenceFE(el, GaussLegendre(2))
+  re = TypedReferenceFE(el, GaussLegendre(2))
   re_dev = test_cell_kernels(JLArray, re, nodes, q_weight_sum(el))
+  test_interpolation_kernel(JLArray, re, re_dev, nodes)
+  static = adapt(JLArray, cell_reference_fe(re))
+  @test static.cell_interps.w isa JLArray
+  @test static === cell_reference_fe(static)
+  test_interpolation_kernel(JLArray, re, static, nodes)
   # the surface interpolants of an edge are not evaluated at its ends
   el isa Edge || test_surface_kernel(JLArray, re, re_dev, nodes)
 end
@@ -243,7 +268,7 @@ end
   Hex{Lagrange, 0}(), Hex{Lagrange, 1}(), Hex{Lagrange, 2}(), Hex{Serendipity, 2}(),
   Tet{Lagrange, 0}(), Tet{Lagrange, 1}(), Tet{Lagrange, 2}()
 )
-  re = ReferenceFE(el, GaussLegendre(2), StaticL2Interpolants)
+  re = TypedReferenceFE(el, GaussLegendre(2), L2Interpolants)
   test_cell_kernels(JLArray, re, _vertex_nodes(el), q_weight_sum(el))
 end
 

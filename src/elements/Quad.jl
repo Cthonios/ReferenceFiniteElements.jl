@@ -269,7 +269,7 @@ num_interior_dofs(::Quad{RaviartThomas, 0}) = 0
 # but re-ordered for exodus numbering and signed such that each function
 # has a unit flux out of its own edge
 function shape_function_value(::Quad{RaviartThomas, 0}, ξ)
-    return [
+    return @SMatrix [
         0.0                 (ξ[2] - 1.0) / 4.0;
         (ξ[1] + 1.0) / 4.0  0.0;
         0.0                 (ξ[2] + 1.0) / 4.0;
@@ -292,7 +292,7 @@ num_interior_dofs(::Quad{NedelecFirstKind, 0}) = 0
 
 # the Raviart-Thomas functions rotated by 90 degrees, see Tri
 function shape_function_value(::Quad{NedelecFirstKind, 0}, ξ)
-    return [
+    return @SMatrix [
         (1.0 - ξ[2]) / 4.0   0.0;
         0.0                  (ξ[1] + 1.0) / 4.0;
         -(ξ[2] + 1.0) / 4.0  0.0;

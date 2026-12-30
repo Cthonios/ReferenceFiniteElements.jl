@@ -1,17 +1,20 @@
 module AdaptExt
 
 import Adapt
-import Adapt: adapt
 import ReferenceFiniteElements as RFE
 
-function Adapt.adapt_structure(to, re::RFE.ReferenceFE)
-    bdofs = adapt(to, re.boundary_dofs)
-    bnorms = adapt(to, re.boundary_normals)
-    cell_interps = adapt(to, re.cell_interps)
-    surf_interps = adapt(to, re.surf_interps)
-    return RFE.ReferenceFE{typeof(re.element), RFE.quadrature_rule(re)}(
-        re.element, bdofs, bnorms, cell_interps, surf_interps
-    )
+Adapt.@adapt_structure RFE.ReferenceFE
+
+function Adapt.adapt_structure(to, re::RFE.TypedReferenceFE)
+    fields = map(name -> Adapt.adapt(to, getfield(re, name)), fieldnames(typeof(re)))
+    return RFE.TypedReferenceFE(fields..., Val(RFE._static_num_points(re)))
+end
+
+for location in (:Cell, :Surface), family in (
+    :H1OrL2Interpolants, :H1OrL2InterpolantsWithHessians, :L2Interpolants, :HcurlInterpolants, :HdivInterpolants
+)
+    I = Symbol(location, family)
+    @eval Adapt.@adapt_structure RFE.$I
 end
 
 end # module

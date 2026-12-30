@@ -5,10 +5,10 @@ l2_test_coords(::Quad) = SMatrix{2, 4, Float64, 8}(0., 0., 2., 0.5, 2.5, 1.6, 0.
 
 function test_l2_element(el)
   PD = polynomial_degree(el)
-  re = ReferenceFE(el, GaussLobattoLegendre(2 * PD + 2), StaticL2Interpolants)
+  re = TypedReferenceFE(el, GaussLobattoLegendre(2 * PD + 2), L2Interpolants)
   X = l2_test_coords(el)
   @test geometry_element(re) == linear_element(el)
-  @test geometry_element(ReferenceFE(el, GaussLegendre(2))) == el
+  @test geometry_element(TypedReferenceFE(el, GaussLegendre(2))) == el
 
   # the L2 projection of u = a + b x + c y^k, or of a constant for k = 0, is u itself
   b_x = PD == 0 ? 0. : 0.7
@@ -19,14 +19,14 @@ function test_l2_element(el)
   area = 0.
   for q in 1:num_cell_quadrature_points(re)
     interps = @inferred MappedH1OrL2Interpolants(re, X, q)
-    @test interps.X_q ≈ X * re.cell_interps[q].geometry_N
+    @test interps.X_q ≈ X * cell_interpolants(re, q).geometry_N
     M += interps.JxW * interps.N * interps.N'
     b += interps.JxW * u(interps.X_q) * interps.N
     area += interps.JxW
   end
   u_el = M \ b
   for q in 1:num_cell_quadrature_points(re)
-    interps = MappedH1OrL2Interpolants(re.cell_interps[q], X)
+    interps = MappedH1OrL2Interpolants(cell_interpolants(re, q), X)
     @test dot(u_el, interps.N) ≈ u(interps.X_q)
     @test interps.∇N_X' * u_el ≈ ∇u(interps.X_q) atol = 1e-12
   end

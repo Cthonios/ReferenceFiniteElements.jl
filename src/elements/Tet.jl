@@ -421,7 +421,7 @@ num_interior_dofs(::Tet{RaviartThomas, 0}) = 0
 # in the order of face_vertices, 2 (ξ - ξ_f) with the vertex ξ_f opposite to face f,
 # so each function has a unit flux out of its own face
 function shape_function_value(::Tet{RaviartThomas, 0}, ξ)
-    return 2.0 * [
+    return 2.0 * @SMatrix [
         ξ[1]        ξ[2] - 1.0  ξ[3];
         ξ[1]        ξ[2]        ξ[3];
         ξ[1] - 1.0  ξ[2]        ξ[3];

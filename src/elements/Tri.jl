@@ -278,7 +278,7 @@ num_interior_dofs(::Tri{RaviartThomas, 0}) = 0
 # but re-ordered for exodus numbering and signed such that each function
 # has a unit flux out of its own edge
 function shape_function_value(::Tri{RaviartThomas, 0}, ξ)
-    return [
+    return @SMatrix [
         ξ[1]        ξ[2] - 1.0;
         ξ[1]        ξ[2];
         ξ[1] - 1.0  ξ[2]
@@ -301,7 +301,7 @@ num_interior_dofs(::Tri{NedelecFirstKind, 0}) = 0
 # the Raviart-Thomas functions rotated by 90 degrees, which turns outward normals
 # into counterclockwise tangents, so each function has a unit circulation along its own edge
 function shape_function_value(::Tri{NedelecFirstKind, 0}, ξ)
-    return [
+    return @SMatrix [
         1.0 - ξ[2]  ξ[1];
         -ξ[2]       ξ[1];
         -ξ[2]       ξ[1] - 1.0
