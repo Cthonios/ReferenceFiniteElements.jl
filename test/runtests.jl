@@ -616,6 +616,60 @@ end
   end
 end
 
+@testset "Quadratic simplices are nodal - $el" for el in (Tri{Lagrange, 2}(), Tet{Lagrange, 2}())
+  N(ξ) = ReferenceFiniteElements.shape_function_value(el, ξ)
+  ∇N(ξ) = ReferenceFiniteElements.shape_function_gradient(el, ξ)
+  D = dimension(el)
+  vertices = vertex_coordinates(el)[1:D, :]
+  midpoints = reduce(hcat, (vertices[:, i] + vertices[:, j]) / 2 for (i, j) in eachcol(edge_vertices(el)))
+  @test reduce(hcat, N.(eachcol([vertices midpoints]))) ≈ I atol = 1e-14
+  h = 1e-5
+  ξ = [0.2, 0.3, 0.1][1:D]
+  ∇∇N = ReferenceFiniteElements.shape_function_hessian(el, ξ)
+  for d in 1:D
+    δ = h * (1:D .== d)
+    @test ∇N(ξ)[:, d] ≈ (N(ξ + δ) - N(ξ - δ)) / 2h atol = 1e-8
+    @test ∇∇N[:, :, d] ≈ (∇N(ξ + δ) - ∇N(ξ - δ)) / 2h atol = 1e-8
+  end
+end
+
+@testset "Tri shape functions are nodal - p = $p" for p in 1:6
+  el = Tri{Lagrange, p}()
+  N(ξ) = ReferenceFiniteElements.shape_function_value(el, ξ)
+  ∇N(ξ) = ReferenceFiniteElements.shape_function_gradient(el, ξ)
+  ∇∇N(ξ) = ReferenceFiniteElements.shape_function_hessian(el, ξ)
+
+  # equally spaced, on the edges in the direction of edge_vertices
+  vertices = vertex_coordinates(el)[1:2, :]
+  nodes = Vector{Float64}[eachcol(vertices)...]
+  for (i, j) in eachcol(edge_vertices(el)), n in 1:p - 1
+    push!(nodes, ((p - n) * vertices[:, i] + n * vertices[:, j]) / p)
+  end
+  append!(nodes, [[j, p - i - j] / p for i in 1:p - 2 for j in 1:p - 1 - i])
+  @test length(nodes) == num_cell_dofs(el)
+  @test reduce(hcat, N.(nodes)) ≈ I atol = 1e-11
+
+  # all polynomials up to degree p and their derivatives are reproduced
+  ξ = [0.2, 0.3]
+  for a in 0:p, b in 0:p - a
+    u = [x[1]^a * x[2]^b for x in nodes]
+    d(n, x, k) = n < k ? 0. : prod(n - k + 1:n; init = 1) * x^(n - k)
+    D(k, l) = d(a, ξ[1], k) * d(b, ξ[2], l)
+    @test dot(u, N(ξ)) ≈ D(0, 0) atol = 1e-11
+    @test ∇N(ξ)' * u ≈ [D(1, 0), D(0, 1)] atol = 1e-10
+    @test [dot(u, ∇∇N(ξ)[:, i, j]) for i in 1:2, j in 1:2] ≈ [D(2, 0) D(1, 1); D(1, 1) D(0, 2)] atol = 1e-9
+  end
+
+  # neighbors agree on a side, where only its own nodes are not zero
+  for (side, (i, j)) in enumerate(eachcol(edge_vertices(el))), s in (0.15, 0.6)
+    values = N((1 - s) * vertices[:, i] + s * vertices[:, j])
+    dofs = boundary_dofs(el)[:, side]
+    edge = boundary_element(el, side)
+    @test values[dofs] ≈ vec(ReferenceFiniteElements.shape_function_value(edge, s)) atol = 1e-11
+    @test all(n -> n in dofs || abs(values[n]) < 1e-11, eachindex(values))
+  end
+end
+
 # ReferenceFE tests
 
 # TODO add Vertex tests
