@@ -66,14 +66,11 @@ function shape_function_gradient(::Tri{Lagrange, 2}, ξ)
     λ2 = ξ[1]
     λ3 = ξ[2]
     z = zero(λ1)
-    return [
-        1 - 4 * λ1      1 - 4 * λ1;
-        4 * λ2 - 1      z;
-        z               4 * λ3 - 1;
-        4 * (λ1 - λ2)   -4 * λ2;
-        4 * λ3          4 * λ2;
-        -4 * λ3         4 * (λ1 - λ3)
-    ]
+    # by columns, since a 6×2 literal is not inferred with juliac --trim
+    return hcat(
+        [1 - 4 * λ1, 4 * λ2 - 1, z, 4 * (λ1 - λ2), 4 * λ3, -4 * λ3],
+        [1 - 4 * λ1, z, 4 * λ3 - 1, -4 * λ2, 4 * λ2, 4 * (λ1 - λ3)]
+    )
 end
 
 function shape_function_hessian(::Tri{Lagrange, 2}, ξ)
