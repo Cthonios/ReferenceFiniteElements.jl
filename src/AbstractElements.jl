@@ -4,6 +4,8 @@ Base type for the package that all element types
 are subtyped off of. The parameters have the following
 general meaning.
 
+``D`` - Dimension
+
 ``PT`` - Polynomial type
 
 ``PD`` - Cell polynomial degree
@@ -36,7 +38,7 @@ Linear Lagrange element of the same shape.
 linear_element(e::AbstractElementType) = Base.typename(typeof(e)).wrapper{Lagrange, 1}()
 """
 $(TYPEDSIGNATURES)
-Returns the polynomial degree ``CD``.
+Returns the polynomial degree ``PD``.
 """
 polynomial_degree(::AbstractElementType{D, PT, PD}) where {D, PT, PD} = PD
 
@@ -44,39 +46,58 @@ polynomial_degree(::AbstractElementType{D, PT, PD}) where {D, PT, PD} = PD
 
 # topology methods
 """
-$(TYPEDSIGNATURES)
+    boundary_element(e, side)
+
+Element of a side: a vertex of an edge, an edge in 2D and a face in 3D.
 """
 function boundary_element end
 """
-$(TYPEDSIGNATURES)
+    boundary_normals(e)
+
+Outward normals of the sides of the reference element, always a matrix with three rows and one
+column per side.
 """
 function boundary_normals end # always returns 3 x num boundaries
 """
-$(TYPEDSIGNATURES)
+    edge_vertices(e)
+
+Vertices of each edge, one column per edge.
 """
 function edge_vertices end
 """
-$(TYPEDSIGNATURES)
+    face_vertices(e)
+
+Vertices of each face, one column per face in 3D. For a 2D element they are a vector.
 """
 function face_vertices end
 """
-$(TYPEDSIGNATURES)
+    num_boundaries(e)
+
+Number of sides.
 """
 function num_boundaries end
 """
-$(TYPEDSIGNATURES)
+    num_edges_per_cell(e)
+
+Number of edges.
 """
 function num_edges_per_cell end
 """
-$(TYPEDSIGNATURES)
+    num_faces_per_cell(e)
+
+Number of faces, which is one for a 2D element.
 """
 function num_faces_per_cell end
 """
-$(TYPEDSIGNATURES)
+    num_vertices_per_cell(e)
+
+Number of vertices.
 """
 function num_vertices_per_cell end
 """
-$(TYPEDSIGNATURES)
+    vertex_coordinates(e)
+
+Coordinates of the vertices, always a matrix with three rows and one column per vertex.
 """
 function vertex_coordinates end # always returns 3 x num_vertices_per_cell
 
@@ -90,12 +111,42 @@ cell_vertices(e::AbstractElementType) = 1:num_vertices_per_cell(e) |> collect
 # 3. face dofs
 # 4. cell dofs (what we're calling interior dofs right now)
 # this is how defelement defines things
+"""
+    boundary_dofs(e)
+
+Dofs on each side, one column per side. Those of the vertices come first.
+"""
 function boundary_dofs end
+"""
+    dof_coordinates(e)
+
+Reference coordinates of the dofs, one column per dof. For elements with one dof per side they are
+the centers of the sides.
+"""
 function dof_coordinates end
+"""
+    interior_dofs(e)
+
+Dofs in the interior of the element.
+"""
 function interior_dofs end
+"""
+    num_cell_dofs(e)
+
+Number of dofs, including those on the boundary.
+"""
 function num_cell_dofs end
-# below method does not include e.g. vertices
+"""
+    num_dofs_on_boundary(e, side)
+
+Number of dofs on a side, including those of its vertices.
+"""
 function num_dofs_on_boundary end
+"""
+    num_interior_dofs(e)
+
+Number of dofs in the interior of the element.
+"""
 function num_interior_dofs end
 
 # 0d elements

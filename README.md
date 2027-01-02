@@ -1,146 +1,96 @@
-# ReferenceFiniteElements 
-[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://cthonios.github.io/ReferenceFiniteElements.jl/) 
-[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://cthonios.github.io/ReferenceFiniteElements.jl/dev/) 
-[![Build Status](https://github.com/Cthonios/ReferenceFiniteElements.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/Cthonios/ReferenceFiniteElements.jl/actions/workflows/CI.yml?query=branch%3Amain) 
+# ReferenceFiniteElements.jl
+
+[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://cthonios.github.io/ReferenceFiniteElements.jl/)
+[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://cthonios.github.io/ReferenceFiniteElements.jl/dev/)
+[![Build Status](https://github.com/Cthonios/ReferenceFiniteElements.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/Cthonios/ReferenceFiniteElements.jl/actions/workflows/CI.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/Cthonios/ReferenceFiniteElements.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/Cthonios/ReferenceFiniteElements.jl)
 
-ReferenceFiniteElements.jl is meant to serve as an educational and lightweight package to define finite elements in the reference (quadrature space) configuration. The goal is to provide a very simple to utilize interface so researchers can play with new finite element formulations without having to learn an entire large code or package base. 
+Shape functions and quadrature rules of finite elements on their reference element. The package is
+small enough to learn from and fast enough to build on.
 
-# Installation
-To use ReferenceFiniteElements first install it via the package manager via the following command
+![Nodes, shape functions and quadrature points of several elements](docs/src/assets/readme.png)
+
+- **See it.** Plot any element, and its shape functions and their derivatives in 1D and 2D.
+- **Learn from it.** The [documentation](https://cthonios.github.io/ReferenceFiniteElements.jl/dev/)
+  goes from shape functions to a working Poisson solver.
+- **Build on it.** Allocation-free lookups of `StaticArray`s in assembly loops and GPU kernels.
+- **Extend it.** A new element is a type and a few short methods.
+
+## Installation
 
 ```julia
-pkg> add ReferenceFiniteElements
+using Pkg
+Pkg.add("ReferenceFiniteElements")
 ```
 
-# Quckstart
-To setup a finite element you can do the following with a 8 node hexahedral element with a second order quadrature rule (8 integration points) used as an example below
+## Quick start
 
 ```julia
 using ReferenceFiniteElements
-re = ReferenceFE(Hex8{Lagrange, 2}())
 
-# output
+# eight node hexahedron with 2 × 2 × 2 Gauss points
+re = ReferenceFE(Hex{Lagrange, 1}(), GaussLegendre(2))
 
-ReferenceFE:
-  Element Type                                  = Hex8{Lagrange, 2}
-  Surface Element Type                          = Quad4{Lagrange, 2}
-  Interpolation Type                            = Lagrange
-  Polynomial Degree                             = 1
-  Quadrature Degree                             = 2
-  Array Backend Type                            = ReferenceFiniteElements.ArrayBackend{StaticArraysCore.SArray}()
-  Edge Nodes Storage Type                       = Nothing
-  Face Nodes Storage Type                       = Matrix{Int64}
-  Interior Nodes Storage Type                   = Vector{Int64}
-  Nodal Coordinates Storage Type                = Vector{StaticArraysCore.SVector{3, Float64}}
-  CellInterpolants:
-    Quadrature Point Storage Type               = Vector{StaticArraysCore.SVector{3, Float64}}
-    Quadrature Weights Storage Type             = Vector{Float64}
-    Shape Function Values Storage Type          = Vector{StaticArraysCore.SVector{8, Float64}}
-    Shape Function Gradients Storage Type       = Vector{StaticArraysCore.SMatrix{8, 3, Float64, 24}}
-    Shape Function Hessians Storage Type        = Vector{StaticArraysCore.SArray{Tuple{8, 3, 3}, Float64, 3, 72}}
-  Surface Nodal Coordinates Storage Type        = Nothing
-  CellInterpolants:
-    Quadrature Point Storage Type               = Matrix{Vector{Float64}}
-    Quadrature Weights Storage Type             = Matrix{Float64}
-    Shape Function Values Storage Type          = Matrix{StaticArraysCore.SVector{8, Float64}}
-    Shape Function Gradients Storage Type       = Matrix{StaticArraysCore.SMatrix{8, 3, Float64, 24}}
-    Shape Function Hessians Storage Type        = Matrix{StaticArraysCore.SArray{Tuple{8, 3, 3}, Float64, 3, 72}}
-
+q = 1
+cell_quadrature_point(re, q)        # SVector{3}
+cell_quadrature_weight(re, q)       # 1.0
+cell_shape_function_value(re, q)    # SVector{8}
+cell_shape_function_gradient(re, q) # SMatrix{8, 3}
 ```
 
-To do something useful with our finite element we can look at the quadrature points. To get all the quadrature points, use the following method
+Map it to a physical element to integrate. This is the stiffness matrix of the Laplacian:
 
 ```julia
-quadrature_points(re)
-8-element Vector{StaticArraysCore.SVector{3, Float64}}:
- [-0.5773502691896258, -0.5773502691896258, -0.5773502691896258]
- [0.5773502691896258, -0.5773502691896258, -0.5773502691896258]
- [-0.5773502691896258, 0.5773502691896258, -0.5773502691896258]
- [0.5773502691896258, 0.5773502691896258, -0.5773502691896258]
- [-0.5773502691896258, -0.5773502691896258, 0.5773502691896258]
- [0.5773502691896258, -0.5773502691896258, 0.5773502691896258]
- [-0.5773502691896258, 0.5773502691896258, 0.5773502691896258]
- [0.5773502691896258, 0.5773502691896258, 0.5773502691896258]
+function stiffness(re, X)
+    return sum(1:num_cell_quadrature_points(re)) do q
+        (; ∇N_X, JxW) = map_interpolants(re, X, q)
+        ∇N_X * ∇N_X' * JxW
+    end
+end
 
+X = 0.5 .* dof_coordinates(re) # one column per node
+K = stiffness(TypedReferenceFE(re), X)
 ```
 
-To get a specific quadrature point, say the first point, we can use an analogous method as follows
+And plot it:
 
 ```julia
-ξ = quadrature_point(re, 1)
+using Plots
 
-# output
-
-3-element StaticArraysCore.SVector{3, Float64} with indices SOneTo(3):
- -0.5773502691896258
- -0.5773502691896258
- -0.5773502691896258
-
+re = ReferenceFE(Quad{Lagrange, 2}(), GaussLegendre(2))
+plot(re)                           # nodes and quadrature points
+plot(re, :)                        # all shape functions
+plot(re, 9; seriestype = :surface) # one of them as a surface
+plot(re, 5, 1)                     # ∂N₅/∂ξ₁
 ```
 
-There are similar methods for the quadrature weights. See below.
+## Elements
 
-```julia
-ws = quadrature_weights(re)
+| | Lagrange | Serendipity | Bubble enriched | Raviart-Thomas, H(div) | Nédélec, H(curl) |
+|:--|:--|:--|:--|:--|:--|
+| `Edge` | any degree | | | | |
+| `Quad` | any degree | 2 | | 0 | 0 |
+| `Tri`  | any degree | | 2 | 0 | 0 |
+| `Hex`  | any degree | 2 | | 0 | |
+| `Tet`  | 0 to 2 | | 2 | 0 | |
 
-# output
+Lagrange elements can also be used for discontinuous fields. Nodes are numbered as in Exodus II.
 
-8-element Vector{Float64}:
- 1.0
- 1.0
- 1.0
- 1.0
- 1.0
- 1.0
- 1.0
- 1.0
+## Extensions
 
-```
+| Load | To |
+|:--|:--|
+| `Plots` | draw elements and shape functions |
+| `Adapt` | move elements to a GPU |
+| `Symbolics` | evaluate the shape functions of edges symbolically |
 
-```julia
-w = quadrature_weights(re, 1)
+## Related packages
 
-# output
+[FiniteElementContainers.jl](https://github.com/Cthonios/FiniteElementContainers.jl) adds meshes, dofs,
+assembly and solvers, and [Cthonios.jl](https://github.com/Cthonios/Cthonios.jl) uses both for
+solid mechanics.
 
-1.0
+## Contributing
 
-```
-
-For the shape function values we can access these via the following methods
-
-```julia
-Ns = shape_function_values(re)
-
-# output
-
-8-element Vector{StaticArraysCore.SVector{8, Float64}}:
- [0.4905626121623441, 0.13144585576580212, 0.035220810900864506, 0.13144585576580212, 0.13144585576580212, 0.035220810900864506, 0.009437387837655926, 0.035220810900864506]
- [0.13144585576580212, 0.4905626121623441, 0.13144585576580212, 0.035220810900864506, 0.035220810900864506, 0.13144585576580212, 0.035220810900864506, 0.009437387837655926]
- [0.13144585576580212, 0.035220810900864506, 0.13144585576580212, 0.4905626121623441, 0.035220810900864506, 0.009437387837655926, 0.035220810900864506, 0.13144585576580212]
- [0.035220810900864506, 0.13144585576580212, 0.4905626121623441, 0.13144585576580212, 0.009437387837655926, 0.035220810900864506, 0.13144585576580212, 0.035220810900864506]
- [0.13144585576580212, 0.035220810900864506, 0.009437387837655926, 0.035220810900864506, 0.4905626121623441, 0.13144585576580212, 0.035220810900864506, 0.13144585576580212]
- [0.035220810900864506, 0.13144585576580212, 0.035220810900864506, 0.009437387837655926, 0.13144585576580212, 0.4905626121623441, 0.13144585576580212, 0.035220810900864506]
- [0.035220810900864506, 0.009437387837655926, 0.035220810900864506, 0.13144585576580212, 0.13144585576580212, 0.035220810900864506, 0.13144585576580212, 0.4905626121623441]
- [0.009437387837655926, 0.035220810900864506, 0.13144585576580212, 0.035220810900864506, 0.035220810900864506, 0.13144585576580212, 0.4905626121623441, 0.13144585576580212]
-
-
-```
-
-```julia
-N = shape_function_values(re, 1)
-
-# output
-
-8-element StaticArraysCore.SVector{8, Float64} with indices SOneTo(8):
- 0.4905626121623441
- 0.13144585576580212
- 0.035220810900864506
- 0.13144585576580212
- 0.13144585576580212
- 0.035220810900864506
- 0.009437387837655926
- 0.035220810900864506
-
-
-```
+Issues and pull requests are welcome. To add an element, start with the
+[guide](https://cthonios.github.io/ReferenceFiniteElements.jl/dev/developer/).

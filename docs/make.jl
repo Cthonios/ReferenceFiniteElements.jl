@@ -1,7 +1,11 @@
-using LaTeXStrings
-using RecipesBase
-using ReferenceFiniteElements
+# draw figures without a display
+ENV["GKSwstype"] = "100"
+
 using Documenter
+using Plots
+using ReferenceFiniteElements
+
+default(; dpi = 130, left_margin = 4Plots.mm, bottom_margin = 4Plots.mm, top_margin = 2Plots.mm)
 
 DocMeta.setdocmeta!(ReferenceFiniteElements, :DocTestSetup, :(using ReferenceFiniteElements); recursive=true)
 
@@ -18,17 +22,24 @@ makedocs(;
         assets=String[],
     ),
     pages=[
-        "Home"       => [
-            "Installation"  => "installation.md",
-            "Quick start"   => "quick_start.md",
+        "Home" => "index.md",
+        "Quick start" => "quick_start.md",
+        "Learn finite elements" => [
+            "learn/shape_functions.md",
+            "learn/quadrature.md",
+            "learn/mapping.md",
+            "learn/poisson.md",
+            "learn/vector_elements.md",
         ],
-        "Extensions"     => "extensions.md",
-        "Abstract Types" => "abstract_types.md",
-        "Storage Types"  => "storage_types.md",
-        "Interpolation"  => "interpolation.md",
-        "Element Types"  => "element_types.md",
-        "Developer"      => "developer.md",
-        "Index"          => "index.md"
+        "Manual" => [
+            "element_types.md",
+            "quadrature_rules.md",
+            "interpolation.md",
+            "plotting.md",
+            "storage_types.md",
+        ],
+        "Adding an element" => "developer.md",
+        "API reference" => "api.md",
     ],
 )
 

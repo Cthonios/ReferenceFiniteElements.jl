@@ -1,7 +1,11 @@
-# Interpolation
-The methods below give the values and derivatives of a field at a quadrature point of an
-element in the physical configuration. They accept any ```AbstractArray``` and return
-```StaticArrays```. Here for two quadrilaterals and a field with two components
+# Interpolating fields
+
+These functions give the values and derivatives of a field at a quadrature point of a physical
+element. They accept any `AbstractArray` and return `StaticArray`s, without allocating.
+
+## From global arrays
+
+Here are two quadrilaterals and a field with two components.
 
 ```jldoctest interpolation
 julia> using ReferenceFiniteElements
@@ -22,9 +26,14 @@ julia> ∇u_q ≈ [2 0; 0 4]
 true
 ```
 
-The number of components has to be passed as a ```Val``` since the type of an array does not
-contain it. It is not needed for ```StaticArrays```, so gathering the values of an element
-once is simpler if they are used at several quadrature points.
+The number of components has to be passed as a `Val`, since the type of an array does not
+contain it.
+
+## From element arrays
+
+It is simpler to gather the values of an element once if they are used at several quadrature
+points. The results are `StaticArray`s, so the `Val` is not needed afterwards.
+
 ```jldoctest interpolation
 julia> x_el = element_coordinates(re, X, conns, e);
 
@@ -42,14 +51,28 @@ julia> area ≈ 1
 true
 ```
 
-```@docs
-element_coordinates
-element_field
-map_interpolants
-MappedH1OrL2Interpolants
-interpolate_field_values
-interpolate_field_gradients
-interpolate_field_values_and_gradients
-interpolate_field_curls
-interpolate_field_divergences
+## Which function for which element
+
+| Function | Lagrange, serendipity, enriched, L2 | H(div) | H(curl) |
+|:--|:--|:--|:--|
+| [`interpolate_field_values`](@ref) | ✓ | ✓ | ✓ |
+| [`interpolate_field_gradients`](@ref) | ✓ | | |
+| [`interpolate_field_values_and_gradients`](@ref) | ✓ | | |
+| [`interpolate_field_divergences`](@ref) | | ✓ | |
+| [`interpolate_field_curls`](@ref) | | | ✓ |
+
+## Sides
+
+`MappedH1OrL2SurfaceInterpolants(re, x_el, q, side)` maps a quadrature point of a side, for boundary
+integrals such as tractions. Its field `N_reduced` has the shape functions of the dofs on that side.
+
+```jldoctest interpolation
+julia> sum(MappedH1OrL2SurfaceInterpolants(re, x_el, q, 1).JxW for q in 1:2) ≈ 1 # length of the side
+true
 ```
+
+!!! warning
+    For 2D elements the field `n` is the normal of the *reference* element. It is only the physical
+    normal if the side was not rotated by the map. The length of a side is that of the straight line between its
+    vertices. In 3D `n` is the physical normal of the plane through the first three
+    nodes of the side.

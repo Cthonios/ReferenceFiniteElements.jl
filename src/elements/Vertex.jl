@@ -1,5 +1,6 @@
 """
 $(TYPEDEF)
+A point, which is the side of an [`Edge`](@ref).
 """
 struct Vertex <: AbstractVertex
 end

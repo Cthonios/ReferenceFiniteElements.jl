@@ -138,6 +138,11 @@ end
 
 # topology interface
 boundary_element(re::AbstractReferenceFE, i::Int) = boundary_element(element(re), i)
+"""
+    boundary_normal(re, f)
+
+Outward normal of side `f` of the reference element, always with three components.
+"""
 @inline boundary_normal(re::AbstractReferenceFE, f::Integer) = _load_vector(re.boundary_normals, Val(3), f)
 dimension(re::ReferenceFE) = size(re.cell_interps.ξ, 1)
 @inline dimension(re::TypedReferenceFE) = dimension(element(re))
@@ -196,25 +201,115 @@ end
 @inline _linear_index(w, q, f) = Int(q + (f - 1) * size(w, 1))
 
 # quadrature interface
+"""
+    cell_quadrature_point(re, q)
+
+Reference coordinates of quadrature point `q` of the cell.
+"""
 cell_quadrature_point(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).ξ
+"""
+    cell_quadrature_weight(re, q)
+
+Weight of quadrature point `q` of the cell.
+"""
 cell_quadrature_weight(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).w
+"""
+    num_cell_quadrature_points(re)
+
+Number of quadrature points of the cell.
+"""
 num_cell_quadrature_points(re::AbstractReferenceFE) = num_quadrature_points(re.cell_interps)
 @inline function num_cell_quadrature_points(re::TypedReferenceFE)
     NQ = _static_num_points(re)
     return NQ === nothing ? num_quadrature_points(re.cell_interps) : NQ
 end
+"""
+    num_surface_quadrature_points(re)
+
+Number of quadrature points of each side.
+"""
 num_surface_quadrature_points(re::AbstractReferenceFE) = num_quadrature_points(re.surf_interps)
+"""
+    surface_quadrature_point(re, q, f)
+
+Reference coordinates, in the cell, of quadrature point `q` of side `f`.
+"""
 surface_quadrature_point(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).ξ
+"""
+    surface_quadrature_weight(re, q, f)
+
+Weight of quadrature point `q` of side `f`.
+"""
 surface_quadrature_weight(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).w
 
 # interpolation interface
+"""
+    cell_shape_function_curl(re, q)
+
+Scalar curls of the shape functions of an H(curl) element
+at quadrature point `q` of the cell.
+"""
 cell_shape_function_curl(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).curlN_ξ
+"""
+    surface_shape_function_curl(re, q, f)
+
+Scalar curls of the shape functions of an H(curl) element
+at quadrature point `q` of side `f`.
+"""
 surface_shape_function_curl(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).curlN_ξ
+"""
+    cell_shape_function_divergence(re, q)
+
+Divergences of the shape functions of an H(div) element
+at quadrature point `q` of the cell.
+"""
 cell_shape_function_divergence(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).divN_ξ
+"""
+    surface_shape_function_divergence(re, q, f)
+
+Divergences of the shape functions of an H(div) element
+at quadrature point `q` of side `f`.
+"""
 surface_shape_function_divergence(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).divN_ξ
+"""
+    cell_shape_function_gradient(re, q)
+
+Gradients of the shape functions with respect to the reference coordinates, one row per dof,
+at quadrature point `q` of the cell.
+"""
 cell_shape_function_gradient(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).∇N_ξ
+"""
+    surface_shape_function_gradient(re, q, f)
+
+Gradients of the shape functions with respect to the reference coordinates, one row per dof,
+at quadrature point `q` of side `f`.
+"""
 surface_shape_function_gradient(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).∇N_ξ
+"""
+    cell_shape_function_hessian(re, q)
+
+Second derivatives of the shape functions, for elements with [`H1OrL2InterpolantsWithHessians`](@ref),
+at quadrature point `q` of the cell.
+"""
 cell_shape_function_hessian(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).∇∇N_ξ
+"""
+    surface_shape_function_hessian(re, q, f)
+
+Second derivatives of the shape functions, for elements with [`H1OrL2InterpolantsWithHessians`](@ref),
+at quadrature point `q` of side `f`.
+"""
 surface_shape_function_hessian(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).∇∇N_ξ
+"""
+    cell_shape_function_value(re, q)
+
+Values of the shape functions, one per dof, or one row per dof if they are vectors,
+at quadrature point `q` of the cell.
+"""
 cell_shape_function_value(re::AbstractReferenceFE, q::Int) = cell_interpolants(re, q).N
+"""
+    surface_shape_function_value(re, q, f)
+
+Values of the shape functions, one per dof, or one row per dof if they are vectors,
+at quadrature point `q` of side `f`.
+"""
 surface_shape_function_value(re::AbstractReferenceFE, q::Int, f::Int) = surface_interpolants(re, q, f).N

@@ -8,6 +8,7 @@ using Distributions
 using JLArrays
 using KernelAbstractions
 using LinearAlgebra
+using RecipesBase
 using ReferenceFiniteElements
 using StaticArrays
 # using Symbolics
@@ -783,6 +784,7 @@ include("TestSerendipity.jl")
 include("TestHex.jl")
 include("TestJLArrays.jl")
 include("TestInterpolation.jl")
+include("TestRecipes.jl")
 
 @testset "Face dofs follow face_vertices" begin
   for el in (Tet{Lagrange, 1}(), Tet{Lagrange, 2}(), Tet{EnrichedLagrange, 2}())

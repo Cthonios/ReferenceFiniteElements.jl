@@ -1,5 +1,7 @@
 """
 $(TYPEDEF)
+Triangle with the vertices ``(0, 0)``, ``(1, 0)`` and ``(0, 1)``, with polynomials of type `PT` and
+degree `PD`.
 """
 struct Tri{PT, PD} <: AbstractTri{PT, PD}
 end
@@ -21,6 +23,11 @@ function boundary_dofs(e::Tri{Lagrange, PD}) where PD
         end
         return edges
     end
+end
+
+function dof_coordinates(e::Tri{Lagrange, PD}) where PD
+    PD == 0 && return fill(1. / 3., 2, 1)
+    return [node[d] / PD for d in 2:3, node in _barycentric_indices(e)]
 end
 
 function interior_dofs(::Tri{Lagrange, PD}) where PD
