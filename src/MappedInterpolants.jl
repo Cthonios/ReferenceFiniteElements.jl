@@ -1,3 +1,8 @@
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+See [`map_interpolants`](@ref).
+"""
 struct MappedH1OrL2Interpolants{A, B, C, D}
     X_q::A
     N::B
@@ -45,6 +50,12 @@ end
 
 dimension(interps::MappedH1OrL2Interpolants) = size(interps.∇N_X, 1)
 
+"""
+$(TYPEDEF)
+$(TYPEDFIELDS)
+`N_reduced` has the shape functions of the dofs on the side. In 3D `n` is the normal of the physical
+side, in 2D it is the one of the reference element.
+"""
 struct MappedH1OrL2SurfaceInterpolants{
     A <: AbstractArray, 
     B <: AbstractArray, 

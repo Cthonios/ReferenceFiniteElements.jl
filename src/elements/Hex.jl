@@ -1,5 +1,6 @@
 """
 $(TYPEDEF)
+Hexahedron on ``[-1, 1]^3``, with polynomials of type `PT` and degree `PD`.
 """
 struct Hex{PT, PD} <: AbstractHex{PT, PD}
 end

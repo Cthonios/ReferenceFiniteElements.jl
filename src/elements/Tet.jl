@@ -1,5 +1,7 @@
 """
 $(TYPEDEF)
+Tetrahedron with the vertices ``(0, 0, 0)``, ``(1, 0, 0)``, ``(0, 1, 0)`` and ``(0, 0, 1)``, with
+polynomials of type `PT` and degree `PD`.
 """
 struct Tet{PT, PD} <: AbstractTet{PT, PD}
 end
@@ -88,6 +90,14 @@ function boundary_dofs(e::Tet{Lagrange, PD}) where PD
     end
 
     return faces
+end
+
+dof_coordinates(::Tet{Lagrange, 0}) = fill(1. / 4., 3, 1)
+dof_coordinates(e::Tet{Lagrange, 1}) = vertex_coordinates(e)
+function dof_coordinates(e::Tet{Lagrange, 2})
+    X = vertex_coordinates(e)
+    a, b = eachrow(edge_vertices(e))
+    return hcat(X, (X[:, a] .+ X[:, b]) ./ 2.)
 end
 
 function interior_dofs(::Tet{Lagrange, PD}) where PD

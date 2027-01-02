@@ -1,13 +1,19 @@
 """
 $(TYPEDEF)
+Quadrature rule with the degree `CD` for the cell and `SD` for its sides.
 """
 abstract type AbstractQuadratureType{CD, SD} end
 """
-$(TYPEDSIGNATURES)
+    cell_quadrature_points_and_weights(e, q_rule)
+
+Points of the cell, one column per point, and their weights.
 """
 function cell_quadrature_points_and_weights end
 """
-$(TYPEDSIGNATURES)
+    surface_quadrature_points_and_weights(e, q_rule)
+
+Points of the sides, an array with the coordinate, the point and the side as its dimensions, and
+their weights.
 """
 function surface_quadrature_points_and_weights end
 """
@@ -21,6 +27,10 @@ surface_quadrature_degree(::AbstractQuadratureType{CD, SD}) where {CD, SD} = SD
 
 """
 $(TYPEDEF)
+Gauss quadrature, `GaussLegendre(degree)` or `GaussLegendre(cell_degree, surface_degree)`. For `Edge`,
+`Quad` and `Hex` the degree is the number of points per direction, which integrate polynomials up
+to degree `2 * degree - 1`. For `Tri` and `Tet` it is the degree of the polynomials that are
+integrated exactly. `surface_degree` is currently ignored, the sides use `cell_degree`.
 """
 struct GaussLegendre{CD, SD} <: AbstractQuadratureType{CD, SD}
   function GaussLegendre(degree::Int)
@@ -306,6 +316,8 @@ end
 
 """
 $(TYPEDEF)
+Alternative to [`GaussLegendre`](@ref) with the same arguments. It has other rules for `Tri` and `Tet`,
+but currently the same Gauss-Legendre points for `Edge`, `Quad` and `Hex`.
 """
 struct GaussLobattoLegendre{CD, SD} <: AbstractQuadratureType{CD, SD}
   function GaussLobattoLegendre(degree::Int)

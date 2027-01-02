@@ -1,5 +1,6 @@
 """
 $(TYPEDEF)
+Quadrilateral on ``[-1, 1]^2``, with polynomials of type `PT` and degree `PD`.
 """
 struct Quad{PT, PD} <: AbstractQuad{PT, PD}
 end
@@ -18,6 +19,12 @@ function boundary_dofs(e::Quad{Lagrange, PD}) where PD
         end
         return edges
     end
+end
+
+function dof_coordinates(e::Quad{Lagrange, PD}) where PD
+    PD == 0 && return zeros(2, 1)
+    x = dof_coordinates(Edge{Lagrange, PD}())
+    return [x[node[d]] for d in 1:2, node in _node_indices(e)]
 end
 
 function interior_dofs(e::Quad{Lagrange, PD}) where PD

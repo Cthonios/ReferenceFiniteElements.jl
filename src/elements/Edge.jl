@@ -3,6 +3,8 @@ const GLL            = 2
 
 """
 $(TYPEDEF)
+Line element on ``[-1, 1]``, or on ``[0, 1]`` for `Edge{PT, PD}(; shifted = true)`. The two ends are the
+first dofs, followed by the interior ones from left to right.
 """
 struct Edge{PT, PD, Shifted} <: AbstractEdge{PT, PD}
     nodal_locations::Int

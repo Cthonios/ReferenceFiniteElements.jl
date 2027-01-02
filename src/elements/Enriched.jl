@@ -166,6 +166,8 @@ end
 # ---------------------------------------------------------------------------
 # Degrees of freedom
 # ---------------------------------------------------------------------------
+dof_coordinates(e::_EnrichedElement) = Matrix{Float64}(reduce(hcat, _nodes(e)))
+
 num_cell_dofs(::Tri{EnrichedLagrange, 2}) = 7
 num_interior_dofs(::Tri{EnrichedLagrange, 2}) = 1
 interior_dofs(::Tri{EnrichedLagrange, 2}) = [7]

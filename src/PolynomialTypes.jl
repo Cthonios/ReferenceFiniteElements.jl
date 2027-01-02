@@ -15,11 +15,14 @@ struct EnrichedLagrange <: AbstractPolynomialType
 end
 """
 $(TYPEDEF)
+Functions with values and derivatives as dofs. Not finished, so it cannot be used yet.
 """
 struct Hermite <: AbstractPolynomialType
 end
 """
 $(TYPEDEF)
+Polynomials with their values at the nodes as dofs. Each function is one at its own node and zero at
+the others.
 """
 struct Lagrange <: AbstractPolynomialType
 end
